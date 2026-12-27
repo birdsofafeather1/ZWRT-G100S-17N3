@@ -248,6 +248,7 @@ pub fn normalize_board(raw: &str) -> String {
             "zte,g100p-17n6".to_string()
         }
         "zte_f7715tv3" => "zte,f7715tv3".to_string(),
+        "zte_f7005tv3" | "zte,zxhn-f7005tv3" => "zte,f7005tv3".to_string(),
         other => other.to_string(),
     }
 }
@@ -399,6 +400,13 @@ pub fn detect_hw_compat_version(sysroot: &Path) -> Option<String> {
         }
         "zte,f7715tv3" => {
             if rescue.is_none() && u.size == 0x0d50_0000 {
+                Some("1.0".to_string())
+            } else {
+                None
+            }
+        }
+        "zte,f7005tv3" => {
+            if rescue.is_none() && u.size == 0x0d80_0000 {
                 Some("1.0".to_string())
             } else {
                 None

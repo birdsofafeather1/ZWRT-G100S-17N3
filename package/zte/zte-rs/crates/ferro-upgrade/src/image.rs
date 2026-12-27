@@ -25,6 +25,7 @@ fn expected_board_dir(board: &str) -> Result<String, String> {
         "zte,g100p-17n3-256m" => Ok("zte_g100p-17n3-256m".to_string()),
         "zte,g100p-17n6" => Ok("zte_g100p-17n6".to_string()),
         "zte,g100s-17n3" => Ok("zte_g100s-17n3".to_string()),
+        "zte,f7005tv3" => Ok("zte_f7005tv3".to_string()),
         other => Ok(other.replace(',', "_")),
     }
 }

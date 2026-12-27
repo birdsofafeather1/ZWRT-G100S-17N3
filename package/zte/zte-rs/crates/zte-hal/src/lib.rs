@@ -9,8 +9,8 @@ pub mod ports;
 
 pub use boards::{
     BoardProfile, FlashLayout, OpticalBusSpec, PortRole, PortSpec, PortSpeed, SocFamily,
-    ThermalCpuSpec, WifiSpec, ALL_BOARDS, BOARD_F7715TV3, BOARD_G100P_17N3_256M, BOARD_G100P_17N6,
-    BOARD_G100S_17N3, BOARD_G7615V2, BOARD_G7615_132, BOARD_G7715V5,
+    ThermalCpuSpec, WifiSpec, ALL_BOARDS, BOARD_F7005TV3, BOARD_F7715TV3, BOARD_G100P_17N3_256M,
+    BOARD_G100P_17N6, BOARD_G100S_17N3, BOARD_G7615V2, BOARD_G7615_132, BOARD_G7715V5,
 };
 pub use cli::{
     render_all_boards_json, render_board_json, render_opp_json, render_ports_json, run_cli,
@@ -62,6 +62,18 @@ mod tests {
         assert_eq!(g100p.flash.ubi_mb, 213);
         assert_eq!(g100p.flash.compat_version, "1.0");
         assert_eq!(g100p.thermal_cpu.max_cpu_mhz, 1200);
+
+        let f7005 = find_board("zte,f7005tv3").expect("f7005tv3");
+        assert_eq!(f7005.board_vid, 4);
+        assert_eq!((f7005.ram_mb, f7005.flash.flash_mb, f7005.flash.ubi_mb), (512, 256, 216));
+        assert_eq!((f7005.flash.kernel_offset, f7005.flash.ubi_offset), (0x0170_0000, 0x0270_0000));
+        assert_eq!(f7005.flash.compat_version, "1.0");
+        assert_eq!(f7005.optical.upstream_i2c_bus, 1);
+        assert_eq!(f7005.optical.upstream_i2c_addr, 0x51);
+        assert_eq!(f7005.optical.upstream_bosa_chip, "GN28L97");
+        assert!(!f7005.has_fttr_miniolt());
+        assert!(!f7005.has_usb2 && !f7005.has_usb3);
+        assert!(f7005.wifi.chipset.is_empty());
 
         let f7715 = find_board("zte,f7715tv3").expect("f7715tv3");
         assert_eq!(f7715.board_vid, 6);

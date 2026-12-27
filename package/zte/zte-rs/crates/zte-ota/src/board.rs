@@ -171,6 +171,7 @@ pub fn normalize_board(raw: &str) -> String {
             "zte,g100p-17n6".to_string()
         }
         "zte_f7715tv3" => "zte,f7715tv3".to_string(),
+        "zte_f7005tv3" | "zte,zxhn-f7005tv3" => "zte,f7005tv3".to_string(),
         _ => lowered,
     }
 }
@@ -182,6 +183,7 @@ pub fn board_display_label(board: &str) -> &'static str {
         "zte,g100p-17n3-256m" => "ZTE G100P-17N3 (256M Legacy)",
         "zte,g100p-17n6" => "ZTE G100P-17N6",
         "zte,f7715tv3" => "ZTE F7715TV3 (256M)",
+        "zte,f7005tv3" => "ZTE ZXHN F7005TV3 (256M)",
         _ => "Unknown ZTE Device",
     }
 }
@@ -440,6 +442,19 @@ fn infer_compat_version_inner(
                 (
                     None,
                     format!("Unsupported 256M UBI layout (ubi=0x{:08x})", u.size),
+                )
+            }
+        }
+        "zte,f7005tv3" => {
+            if rescue.is_none() && u.size == 0x0d80_0000 {
+                (
+                    Some("1.0".to_string()),
+                    "256 MiB Flash / 216 MiB UBI layout (compat 1.0)".to_string(),
+                )
+            } else {
+                (
+                    None,
+                    format!("Unsupported F7005TV3 UBI layout (ubi=0x{:08x})", u.size),
                 )
             }
         }

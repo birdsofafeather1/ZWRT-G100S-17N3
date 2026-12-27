@@ -31,6 +31,8 @@ pub(super) fn read_device_compat_and_model() -> (String, String) {
         "G100P-17N6".to_string()
     } else if lc.contains("f7715tv3") {
         "F7715TV3".to_string()
+    } else if lc.contains("f7005tv3") {
+        "F7005TV3".to_string()
     } else {
         compat.clone()
     };

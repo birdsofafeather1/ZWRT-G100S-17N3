@@ -1,0 +1,111 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Board-gated defaults for China Telecom ZTE ZXHN F7005TV3 (vid=4,
+# ZX279133, 512 MiB RAM, 256 MiB SPI-NAND, no Wi-Fi, no USB, no ZX279201).
+grep -qE 'zte,(f7005tv3|zxhn-f7005tv3)' /proc/device-tree/compatible 2>/dev/null || exit 0
+
+F7005TV3_DEFAULTS_LEVEL=100
+_ver="$(uci -q get system.@system[0].f7005tv3_defaults_version 2>/dev/null || true)"
+case "$_ver" in ''|*[!0-9]*) _ver=0 ;; esac
+if [ "$_ver" -lt "$F7005TV3_DEFAULTS_LEVEL" ]; then
+	_migrate=1
+else
+	_migrate=0
+fi
+
+# Record the verified 16 MiB kernel + 216 MiB UBI + 1 MiB bbt_reserved layout.
+uci -q set system.@system[0].compat_version='1.0'
+uci -q commit system
+
+# Upstream OTA manifest publishes G100 images only; keep OTA disabled on F7005TV3
+# so it can never offer or pull a cross-board image.
+if [ -f /etc/config/zte_ota ]; then
+	uci -q set zte_ota.main.enabled='0'
+	uci -q commit zte_ota
+fi
+[ -x /etc/init.d/zte-ota-confirm ] && /etc/init.d/zte-ota-confirm disable 2>/dev/null
+
+if [ "$_migrate" = 1 ]; then
+	uci -q set firewall.@defaults[0].flow_offloading='1'
+	uci -q set firewall.@defaults[0].flow_offloading_hw='1'
+	uci -q commit firewall
+
+	if [ -f /etc/config/upnpd ]; then
+		_upnp_sec="$(uci -q show upnpd 2>/dev/null | sed -n "s/^upnpd\.\([^.=]*\)=upnpd$/\1/p" | head -n 1)"
+		[ -n "$_upnp_sec" ] || _upnp_sec=config
+		uci -q set "upnpd.$_upnp_sec.enabled=0"
+		uci -q set "upnpd.$_upnp_sec.secure_mode=1"
+		uci -q set "upnpd.$_upnp_sec.internal_iface=lan"
+		uci -q commit upnpd
+	fi
+	[ -x /etc/init.d/miniupnpd ] && /etc/init.d/miniupnpd disable 2>/dev/null
+
+	if [ -f /etc/config/dropbear ]; then
+		for _sec in $(uci -q show dropbear 2>/dev/null | sed -n "s/^dropbear\.\([^.=]*\)=dropbear$/\1/p"); do
+			uci -q set "dropbear.$_sec.Interface=lan"
+		done
+		uci -q commit dropbear
+	fi
+fi
+
+# Prevent lockout after keep-config upgrade if HTTPS certs are unavailable.
+if [ "$(uci -q get uhttpd.main.redirect_https 2>/dev/null)" = "1" ]; then
+	uci -q set uhttpd.main.redirect_https='0'
+	uci -q commit uhttpd
+fi
+
+if [ -f /etc/config/upnpd ]; then
+	_upnp_sec="$(uci -q show upnpd 2>/dev/null | sed -n "s/^upnpd\.\([^.=]*\)=upnpd$/\1/p" | head -n 1)"
+	if [ -n "$_upnp_sec" ] && [ "$(uci -q get "upnpd.$_upnp_sec.force_forwarding" 2>/dev/null)" = "1" ]; then
+		uci -q set "upnpd.$_upnp_sec.force_forwarding=0"
+		uci -q commit upnpd
+	fi
+fi
+
+if [ -x /etc/init.d/zram ]; then
+	[ -z "$(uci -q get system.@system[0].zram_enabled)" ] && \
+		uci -q set system.@system[0].zram_enabled='1'
+	[ -z "$(uci -q get system.@system[0].zram_size_mb)" ] && \
+		uci -q set system.@system[0].zram_size_mb='192'
+	[ -z "$(uci -q get system.@system[0].zram_comp_algo)" ] && \
+		uci -q set system.@system[0].zram_comp_algo='lz4'
+	uci -q commit system
+fi
+
+# Drop non-existent online G100 kmod feeds and point official 25.12 feeds to USTC mirror.
+for f in /etc/apk/repositories.d/distfeeds.list; do
+	[ -f "$f" ] && sed -i 's|^https\?://[^ ]*/targets/zte/zx279133/.*|# & (custom target built locally)|' "$f"
+done
+rm -f /etc/apk/repositories.d/g100s-kmods.list \
+	/etc/apk/repositories.d/zwrt-g100s-kmods.list
+for f in /etc/apk/repositories.d/*.list; do
+	[ -f "$f" ] && sed -i '/heroicus\.github\.io/d' "$f"
+	[ -f "$f" ] && sed -i 's|https\?://downloads\.openwrt\.org/|https://mirrors.ustc.edu.cn/openwrt/|g' "$f"
+done
+
+# Wired Mesh controller defaults (no local Wi-Fi radio, no FTTR on F7005TV3).
+if [ -f /etc/config/zmesh ] && [ "$_migrate" = 1 ]; then
+	uci -q set zmesh.global.role='controller'
+	uci -q set zmesh.global.fttr_auto_enroll='0'
+	uci -q set zmesh.global.fttr_cascade='0'
+	uci -q set zmesh.global.mlo_enable='0'
+	uci -q commit zmesh
+	chmod 600 /etc/config/zmesh 2>/dev/null
+fi
+if [ -f /etc/config/prplmesh ] && [ "$_migrate" = 1 ]; then
+	uci -q set prplmesh.config.management_mode='Multi-AP-Controller'
+	uci -q set prplmesh.config.mandatory_interfaces=''
+	uci -q set prplmesh.config.auto_adopt='0'
+	uci -q set prplmesh.config.auto_adopt_state='disabled'
+	uci -q set prplmesh.config.enabled='0'
+	uci -q commit prplmesh
+	chmod 600 /etc/config/prplmesh 2>/dev/null
+fi
+[ -x /etc/init.d/zmesh-agent ] && /etc/init.d/zmesh-agent disable 2>/dev/null
+
+if [ "$_ver" -lt "$F7005TV3_DEFAULTS_LEVEL" ]; then
+	uci -q set system.@system[0].f7005tv3_defaults_version="$F7005TV3_DEFAULTS_LEVEL"
+	uci -q commit system
+fi
+
+exit 0

@@ -13,7 +13,10 @@ define Device/zte_f7005tv3
   DEVICE_VENDOR := ZTE
   DEVICE_MODEL := ZXHN F7005TV3
   DEVICE_DTS := zx279133-zte-f7005tv3
-  KERNEL_SIZE := 16384k
+  DEVICE_COMPAT_VERSION := 1.0
+  DEVICE_COMPAT_MESSAGE := 256 MiB NAND single-system UBI layout (16 MiB kernel @ 0x1700000 + 216 MiB ubi @ 0x2700000 + 1 MiB bbt_reserved)
+  KERNEL_SIZE := 15360k
+  DEVICE_PACKAGES += uboot-envtools $(G100_BUILTIN_PACKAGES)
   SUPPORTED_DEVICES := zte,f7005tv3 zte,zxhn-f7005tv3
 endef
 TARGET_DEVICES += zte_f7005tv3

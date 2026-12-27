@@ -95,6 +95,10 @@ impl BoardCapabilities {
                     base = Self::g100p_17n6();
                     break;
                 }
+                "zte,f7005tv3" | "zte,zxhn-f7005tv3" => {
+                    base = Self::f7005tv3();
+                    break;
+                }
                 _ => {}
             }
         }
@@ -160,7 +164,10 @@ impl BoardCapabilities {
 
         // Detect Heyang HYF2GQ4UTACAE SPI-NAND read-only guard dynamically from JEDEC ID
         // (01 25 on mtd0/device/id) instead of hardcoding true for all g100p-17n3-256m units.
-        if matches!(base.board_id.as_str(), "g100p-17n3-256m" | "g100s-17n3") {
+        if matches!(
+            base.board_id.as_str(),
+            "g100p-17n3-256m" | "g100s-17n3" | "f7005tv3"
+        ) {
             base.nand_read_only_guard = is_heyang_nand_read_only(sysroot, &base.board_id);
         }
 
@@ -248,6 +255,35 @@ impl BoardCapabilities {
         }
     }
 
+    pub fn f7005tv3() -> Self {
+        Self {
+            board_id: "f7005tv3".to_string(),
+            compatible: "zte,f7005tv3".to_string(),
+            model: "ZTE ZXHN F7005TV3".to_string(),
+            board_vid: Some(4),
+            compat_version: "1.0".to_string(),
+            flash_topology: FlashTopology::SingleUbiNoRescue,
+            supports_automatic_slot_rollback: false,
+            board_maturity: SupportLevel::Experimental,
+            non_cma_ram_mib: 407.44,
+            tcf_pool_mib: 0,
+            cpu_opp_max_mhz: 1200,
+            hw_rate_slots_max: MAX_HW_RATE_SLOTS,
+            slot_33_policy: "reject_default",
+            usb_wan_d22: SupportLevel::Unsupported,
+            usb_wan_d22_status: UsbWanOffload::UnsupportedPlatformTopology.as_str().to_string(),
+            usb_wan_d22_reason: "no_usb_ports".to_string(),
+            fttr_uni56: SupportLevel::Unsupported,
+            fttr_vlan_aware_tx: false,
+            fttr_live_onu_verified: false,
+            fttr_matrix: FttrCapabilityMatrix::for_board(FttrBoardId::Unknown(
+                "f7005tv3".to_string(),
+            )),
+            olt_ownership: None,
+            nand_read_only_guard: false,
+        }
+    }
+
     pub fn unknown_board() -> Self {
         Self {
             board_id: "unknown".to_string(),
@@ -287,6 +323,7 @@ impl BoardCapabilities {
             "g100s-17n3" => 14,
             "g100p-17n3-256m" => 10,
             "g100p-17n6" => 11,
+            "f7005tv3" => 4,
             _ => 1,
         }
     }
