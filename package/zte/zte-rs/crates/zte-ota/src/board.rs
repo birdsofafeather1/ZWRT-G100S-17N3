@@ -172,6 +172,7 @@ pub fn normalize_board(raw: &str) -> String {
         }
         "zte_f7715tv3" => "zte,f7715tv3".to_string(),
         "zte_f7005tv3" | "zte,zxhn-f7005tv3" => "zte,f7005tv3".to_string(),
+        "skyworth_sk-d840n" => "skyworth,sk-d840n".to_string(),
         _ => lowered,
     }
 }
@@ -184,6 +185,7 @@ pub fn board_display_label(board: &str) -> &'static str {
         "zte,g100p-17n6" => "ZTE G100P-17N6",
         "zte,f7715tv3" => "ZTE F7715TV3 (256M)",
         "zte,f7005tv3" => "ZTE ZXHN F7005TV3 (256M)",
+        "skyworth,sk-d840n" => "Skyworth SK-D840N (256M)",
         _ => "Unknown ZTE Device",
     }
 }
@@ -298,9 +300,33 @@ fn infer_compat_version_inner(
     board: &str,
     parts: &[MtdPartition],
 ) -> (Option<String>, String) {
+    let rescue = parts.iter().find(|p| p.name == "rescue");
+    if board == "skyworth,sk-d840n" {
+        let Some(k1) = parts.iter().find(|p| p.name == "kernel1") else {
+            return (None, "Missing kernel1 partition for SK-D840N".to_string());
+        };
+        let Some(u) = parts.iter().find(|p| p.name == "ubi") else {
+            return (None, "Missing concatenated ubi partition for SK-D840N".to_string());
+        };
+        return if rescue.is_none() && k1.size == 0x0200_0000 && u.size == 0x0c40_0000 {
+            (
+                Some("1.0".to_string()),
+                "256 MiB Flash / 32 MiB kernel1 + 196 MiB concat UBI layout (compat 1.0)"
+                    .to_string(),
+            )
+        } else {
+            (
+                None,
+                format!(
+                    "Unsupported SK-D840N layout (kernel1=0x{:08x}, ubi=0x{:08x})",
+                    k1.size, u.size
+                ),
+            )
+        };
+    }
+
     let kernel = parts.iter().find(|p| p.name == "kernel");
     let ubi = parts.iter().find(|p| p.name == "ubi");
-    let rescue = parts.iter().find(|p| p.name == "rescue");
 
     let (Some(k), Some(u)) = (kernel, ubi) else {
         return (None, "Unrecognized MTD partition table".to_string());
@@ -773,6 +799,29 @@ mod tests {
         assert_eq!(dev_f.board, "zte,f7715tv3");
         assert_eq!(dev_f.compat_version.as_deref(), Some("1.0"));
         let _ = fs::remove_dir_all(&root_f);
+
+        let root_d = temp_root("sk-d840n-10");
+        fs::write(
+            root_d.join("proc/device-tree/compatible"),
+            b"skyworth,sk-d840n\0zte,zx279133\0",
+        )
+        .unwrap();
+        fs::write(
+            root_d.join("proc/mtd"),
+            "dev:    size   erasesize  name\n\
+             mtd0: 00200000 00020000 \"boot\"\n\
+             mtd1: 02000000 00020000 \"ubiconcat0\"\n\
+             mtd2: 02000000 00020000 \"kernel1\"\n\
+             mtd8: 0a400000 00020000 \"ubiconcat1\"\n\
+             mtd9: 0c400000 00020000 \"ubi\"\n",
+        )
+        .unwrap();
+        let dev_d = detect_device(Some(&root_d));
+        assert_eq!(dev_d.board, "skyworth,sk-d840n");
+        assert_eq!(dev_d.board_label, "Skyworth SK-D840N (256M)");
+        assert_eq!(dev_d.compat_version.as_deref(), Some("1.0"));
+        assert_eq!(dev_d.flash_topology, FlashTopology::SingleUbiNoRescue);
+        let _ = fs::remove_dir_all(&root_d);
     }
 
     #[test]

@@ -99,6 +99,10 @@ impl BoardCapabilities {
                     base = Self::f7005tv3();
                     break;
                 }
+                "skyworth,sk-d840n" | "skyworth_sk-d840n" => {
+                    base = Self::sk_d840n();
+                    break;
+                }
                 _ => {}
             }
         }
@@ -129,7 +133,7 @@ impl BoardCapabilities {
             UsbWanOffload::UnsupportedPlatformTopology => {
                 base.usb_wan_d22 = SupportLevel::Unsupported;
                 base.usb_wan_d22_status = usb_probe.status.as_str().to_string();
-                if base.board_id != "unknown" {
+                if base.board_id != "unknown" && base.board_id != "sk-d840n" {
                     // On known G100 boards without full ethernet@19000000 DTB fixture, preserve SMAC0 truth
                     base.usb_wan_d22_reason = "smac0_occupied_by_lan5".to_string();
                 } else {
@@ -284,6 +288,35 @@ impl BoardCapabilities {
         }
     }
 
+    pub fn sk_d840n() -> Self {
+        Self {
+            board_id: "sk-d840n".to_string(),
+            compatible: "skyworth,sk-d840n".to_string(),
+            model: "Skyworth SK-D840N".to_string(),
+            board_vid: Some(5),
+            compat_version: "1.0".to_string(),
+            flash_topology: FlashTopology::SingleUbiNoRescue,
+            supports_automatic_slot_rollback: false,
+            board_maturity: SupportLevel::Experimental,
+            non_cma_ram_mib: 405.75,
+            tcf_pool_mib: 0,
+            cpu_opp_max_mhz: 1200,
+            hw_rate_slots_max: MAX_HW_RATE_SLOTS,
+            slot_33_policy: "reject_default",
+            usb_wan_d22: SupportLevel::Unsupported,
+            usb_wan_d22_status: UsbWanOffload::UnsupportedPlatformTopology.as_str().to_string(),
+            usb_wan_d22_reason: "smac0_not_assigned_to_usb_wan".to_string(),
+            fttr_uni56: SupportLevel::Unsupported,
+            fttr_vlan_aware_tx: false,
+            fttr_live_onu_verified: false,
+            fttr_matrix: FttrCapabilityMatrix::for_board(FttrBoardId::Unknown(
+                "sk-d840n".to_string(),
+            )),
+            olt_ownership: None,
+            nand_read_only_guard: false,
+        }
+    }
+
     pub fn unknown_board() -> Self {
         Self {
             board_id: "unknown".to_string(),
@@ -324,6 +357,7 @@ impl BoardCapabilities {
             "g100p-17n3-256m" => 10,
             "g100p-17n6" => 11,
             "f7005tv3" => 4,
+            "sk-d840n" => 5,
             _ => 1,
         }
     }

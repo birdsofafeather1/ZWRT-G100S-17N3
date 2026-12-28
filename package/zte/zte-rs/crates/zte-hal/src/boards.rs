@@ -279,6 +279,54 @@ static QUAD_PORT_2P5G_PORTS: &[PortSpec] = &[
     },
 ];
 
+static SK_D840N_PORTS: &[PortSpec] = &[
+    PortSpec {
+        ifname: "pon",
+        panel_label: "PON",
+        default_role: PortRole::Pon,
+        max_speed: PortSpeed::Mbps10000,
+        phy_name: "UX3361-XGPON",
+        hw_port_id: 0,
+        companion_tagged: false,
+    },
+    PortSpec {
+        ifname: "lan1",
+        panel_label: "LAN1-2.5G",
+        default_role: PortRole::LanOrWan,
+        max_speed: PortSpeed::Mbps2500,
+        phy_name: "RTL8221B@MDIO1:5",
+        hw_port_id: 5,
+        companion_tagged: false,
+    },
+    PortSpec {
+        ifname: "lan2",
+        panel_label: "LAN2",
+        default_role: PortRole::Lan,
+        max_speed: PortSpeed::Mbps1000,
+        phy_name: "ZX279133-GE@MDIO0:0xb",
+        hw_port_id: 1,
+        companion_tagged: false,
+    },
+    PortSpec {
+        ifname: "lan3",
+        panel_label: "LAN3",
+        default_role: PortRole::Lan,
+        max_speed: PortSpeed::Mbps1000,
+        phy_name: "ZX279133-GE@MDIO0:0xc",
+        hw_port_id: 2,
+        companion_tagged: false,
+    },
+    PortSpec {
+        ifname: "lan4",
+        panel_label: "LAN4",
+        default_role: PortRole::Lan,
+        max_speed: PortSpeed::Mbps1000,
+        phy_name: "ZX279133-GE@MDIO0:0xd",
+        hw_port_id: 3,
+        companion_tagged: false,
+    },
+];
+
 static G7715V5_PORTS: &[PortSpec] = &[
     PortSpec {
         ifname: "pon",
@@ -499,6 +547,64 @@ pub const BOARD_F7005TV3: BoardProfile = BoardProfile {
     ports: QUAD_PORT_2P5G_PORTS,
     has_usb2: false,
     has_usb3: false,
+};
+
+pub const BOARD_SK_D840N: BoardProfile = BoardProfile {
+    compatible: "skyworth,sk-d840n",
+    aliases: &["skyworth_sk-d840n", "sk-d840n"],
+    model: "Skyworth SK-D840N",
+    board_vid: 5,
+    soc: SocFamily::Zx279133,
+    ram_mb: 512,
+    flash: FlashLayout {
+        flash_mb: 256,
+        ubi_mb: 196,
+        kernel_mb: 32,
+        kernel_offset: 0x0220_0000,
+        ubi_offset: 0x0020_0000,
+        peb_kib: 128,
+        compat_version: "1.0",
+        paramtag_mtd: "parameter tags",
+        wlan_mtd: "wlan",
+    },
+    optical: OpticalBusSpec {
+        upstream_i2c_bus: 0,
+        upstream_bosa_chip: "UX3361",
+        upstream_i2c_addr: 0x50,
+        txp_gpio: "gpio2.2",
+        pon_power_gpio: None,
+        fttr_i2c_bus: None,
+        fttr_bosa_chip: None,
+        fttr_i2c_addr: None,
+        fttr_cal_file: None,
+        companion_chip: None,
+        companion_spi_bus: None,
+    },
+    wifi: WifiSpec {
+        chipset: "",
+        standard: "None",
+        pci_id: "",
+        caldata_source: "",
+        eeprom_file: "",
+        woe_supported: false,
+        woe_tcf_supported: false,
+        woe_ext_desc_32b: false,
+        mlo_supported: false,
+        max_24g_bw_mhz: 0,
+        max_5g_bw_mhz: 0,
+    },
+    thermal_cpu: ThermalCpuSpec {
+        hwmon_name: "zx279133_pvt",
+        fixed_vcore_rail: true,
+        min_cpu_mhz: 500,
+        max_cpu_mhz: 1200,
+        blocked_mhz: BLOCKED_1300_1400,
+        throttle_temp_c: 85,
+        critical_temp_c: 100,
+    },
+    ports: SK_D840N_PORTS,
+    has_usb2: true,
+    has_usb3: true,
 };
 
 pub const BOARD_F7715TV3: BoardProfile = BoardProfile {
@@ -788,6 +894,7 @@ pub static ALL_BOARDS: &[BoardProfile] = &[
     BOARD_G100S_17N3,
     BOARD_G100P_17N3_256M,
     BOARD_F7005TV3,
+    BOARD_SK_D840N,
     BOARD_F7715TV3,
     BOARD_G100P_17N6,
     BOARD_G7615V2,

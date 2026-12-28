@@ -17,6 +17,9 @@ define Device/skyworth_sk-d840n
   DEVICE_MODEL := SK-D840N
   DEVICE_DTS := zx279133-skyworth-sk-d840n
   DEVICE_DTS_CONFIG := conf@133
+  DEVICE_COMPAT_VERSION := 1.0
+  DEVICE_COMPAT_MESSAGE := 256 MiB SPI-NAND zxboot layout (32 MiB pure-FIT kernel1 @ 0x2200000 + 196 MiB concatenated ubi)
+  DEVICE_PACKAGES += $(G100_BUILTIN_PACKAGES)
   SUPPORTED_DEVICES := skyworth,sk-d840n
 endef
 TARGET_DEVICES += skyworth_sk-d840n

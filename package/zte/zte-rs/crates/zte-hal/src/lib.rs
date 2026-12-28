@@ -11,6 +11,7 @@ pub use boards::{
     BoardProfile, FlashLayout, OpticalBusSpec, PortRole, PortSpec, PortSpeed, SocFamily,
     ThermalCpuSpec, WifiSpec, ALL_BOARDS, BOARD_F7005TV3, BOARD_F7715TV3, BOARD_G100P_17N3_256M,
     BOARD_G100P_17N6, BOARD_G100S_17N3, BOARD_G7615V2, BOARD_G7615_132, BOARD_G7715V5,
+    BOARD_SK_D840N,
 };
 pub use cli::{
     render_all_boards_json, render_board_json, render_opp_json, render_ports_json, run_cli,
@@ -74,6 +75,19 @@ mod tests {
         assert!(!f7005.has_fttr_miniolt());
         assert!(!f7005.has_usb2 && !f7005.has_usb3);
         assert!(f7005.wifi.chipset.is_empty());
+
+        let d840n = find_board("skyworth,sk-d840n").expect("sk-d840n");
+        assert_eq!(d840n.board_vid, 5);
+        assert_eq!((d840n.ram_mb, d840n.flash.flash_mb, d840n.flash.ubi_mb), (512, 256, 196));
+        assert_eq!((d840n.flash.kernel_mb, d840n.flash.kernel_offset, d840n.flash.ubi_offset), (32, 0x0220_0000, 0x0020_0000));
+        assert_eq!(d840n.flash.compat_version, "1.0");
+        assert_eq!(d840n.optical.upstream_i2c_bus, 0);
+        assert_eq!(d840n.optical.upstream_i2c_addr, 0x50);
+        assert_eq!(d840n.optical.upstream_bosa_chip, "UX3361");
+        assert_eq!(d840n.port("lan1").unwrap().phy_name, "RTL8221B@MDIO1:5");
+        assert!(!d840n.has_fttr_miniolt());
+        assert!(d840n.has_usb2 && d840n.has_usb3);
+        assert!(d840n.wifi.chipset.is_empty());
 
         let f7715 = find_board("zte,f7715tv3").expect("f7715tv3");
         assert_eq!(f7715.board_vid, 6);

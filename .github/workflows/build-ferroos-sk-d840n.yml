@@ -1,0 +1,212 @@
+name: Build FerroOS for Skyworth SK-D840N
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_prplmesh:
+        description: Build prplMesh as built-in (y) instead of module (m)
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ferroos-sk-d840n-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      DEV: skyworth_sk-d840n
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check runner capacity and shell syntax
+        run: |
+          set -euo pipefail
+          sh -n target/linux/zte/zx279133/base-files/etc/uci-defaults/95-sk-d840n-defaults
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+          df -h .
+          free -h
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler file flex gawk gettext \
+            git gnutls-dev gperf haveged help2man intltool kmod libelf-dev libglib2.0-dev \
+            libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
+            libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm mkisofs \
+            ninja-build openssl p7zip p7zip-full patch pkgconf python3 python3-nacl python3-yaml \
+            libjson-c-dev python3-pip python3-ply python3-docutils python3-pyelftools \
+            qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
+            upx-ucl unzip wget xmlto xxd zlib1g-dev zstd
+
+      - name: Install Go bootstrap SDK
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.6'
+          cache: false
+
+      - name: Run Rust unit tests for SK-D840N board support
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-unknown-linux-musl
+          cd package/zte/zte-rs
+          cargo test -p zte-hal --offline --locked
+          cargo test -p ferro-upgrade --offline --locked
+          cargo test -p zte-ota --offline --locked
+          cargo test -p zte-core-bin --locked --no-default-features --features production,ferro-api
+
+      - name: Configure OpenWrt for SK-D840N
+        run: |
+          set -euo pipefail
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          python3 -B scripts/zwrt/prepare-ksmbd.py --root "$PWD"
+          tools/g100s-17n3/prepare-cpufreq.sh
+          tools/g100s-17n3/prepare-ddns.sh
+
+          go_root=$(go env GOROOT)
+          test -x "$go_root/bin/go"
+
+          cp configs/sk-d840n-istoreos-25.12.defconfig .config
+          {
+            printf 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="%s"\n' "$go_root"
+            echo 'CONFIG_TARGET_ROOTFS_INITRAMFS=y'
+            echo 'CONFIG_TARGET_ROOTFS_INITRAMFS_SEPARATE=y'
+            echo 'CONFIG_TARGET_INITRAMFS_COMPRESSION_XZ=y'
+            echo 'CONFIG_USE_APK=y'
+            echo 'CONFIG_SIGNED_PACKAGES=y'
+            echo 'CONFIG_SIGNATURE_CHECK=y'
+            echo '# CONFIG_BUILDBOT is not set'
+            echo '# CONFIG_ALL_KMODS is not set'
+            echo '# CONFIG_PACKAGE_kmod-tun is not set'
+            if [[ "${{ inputs.build_prplmesh }}" == "true" ]]; then
+              echo 'CONFIG_PACKAGE_prplmesh=y'
+              echo 'CONFIG_PACKAGE_prplmesh-helper=y'
+            fi
+          } >> .config
+          make defconfig
+
+          for opt in \
+            TARGET_zte_zx279133_DEVICE_skyworth_sk-d840n \
+            TARGET_ROOTFS_INITRAMFS \
+            PACKAGE_ferro-web \
+            PACKAGE_zte-core \
+            PACKAGE_kmod-npu-tun \
+            PACKAGE_kmod-usb-storage \
+            PACKAGE_zmeshd \
+            PACKAGE_zmeshd-ir \
+            PACKAGE_zmesh-ctl; do
+            grep -Fxq "CONFIG_${opt}=y" .config || { echo "::error::Missing CONFIG_${opt}"; exit 1; }
+          done
+          if grep -Eq '^CONFIG_(PACKAGE_kmod-tun|PACKAGE_kmod-zte-zx279201|PACKAGE_kmod-mt7996e)=[ym]$' .config; then
+            echo "::error::Unexpected incompatible package enabled"
+            exit 1
+          fi
+          make -j4 download
+
+      - name: Prepare APK signing key (secret or ephemeral)
+        env:
+          APK_SIGNING_KEY_PEM: ${{ secrets.APK_SIGNING_KEY_PEM }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/sk-d840n-signer"
+          key="$RUNNER_TEMP/sk-d840n-signer/private-key.pem"
+          if [[ -n "$APK_SIGNING_KEY_PEM" ]]; then
+            printf '%s\n' "$APK_SIGNING_KEY_PEM" > "$key"
+            unset APK_SIGNING_KEY_PEM
+            echo "Using repository secret APK_SIGNING_KEY_PEM"
+          else
+            openssl ecparam -name prime256v1 -genkey -noout -out "$key"
+            echo "Generated ephemeral EC P-256 APK signing key for this build"
+          fi
+          openssl ec -check -noout -in "$key" </dev/null >/dev/null
+          openssl pkey -in "$key" -pubout -out public-key.pem </dev/null 2>/dev/null
+          chmod 644 public-key.pem
+          fp=$(openssl pkey -pubin -in public-key.pem -outform DER | sha256sum | cut -d' ' -f1)
+          echo "APK public key SHA-256: $fp"
+
+      - name: Build SK-D840N firmware
+        run: |
+          set -euo pipefail
+          export BUILD_KEY_APK_SEC="$RUNNER_TEMP/sk-d840n-signer/private-key.pem"
+          # OpenWrt package/index resets MAKEFLAGS and reads $(TOPDIR)/private-key.pem from rules.mk.
+          cp "$BUILD_KEY_APK_SEC" "$PWD/private-key.pem"
+          chmod 600 "$PWD/private-key.pem"
+          trap 'rm -f -- "$BUILD_KEY_APK_SEC" "$PWD/private-key.pem"' EXIT
+          jobs=$(nproc)
+          if (( jobs > 4 )); then jobs=4; fi
+          ram_jobs=$(awk '/^MemTotal:/ {print int($2 / 2200000)}' /proc/meminfo)
+          if (( jobs > ram_jobs )); then jobs=$ram_jobs; fi
+          if (( jobs < 1 )); then jobs=1; fi
+          make -j"$jobs" BUILD_KEY_APK_SEC="$BUILD_KEY_APK_SEC" || \
+            make -j1 V=s BUILD_KEY_APK_SEC="$BUILD_KEY_APK_SEC"
+          rm -f -- "$PWD/private-key.pem"
+
+      - name: Verify DTB partition table and collect artifacts
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/sk-d840n-out"
+          BIN="bin/targets/zte/zx279133"
+          mkdir -p "$OUT"
+
+          # Verify compiled SK-D840N DTB preserves stock factory partitions + 32M kernel1 + 196M concat UBI.
+          LDIR="$(ls -d build_dir/target-aarch64_cortex-a53_musl/linux-zte_zx279133/linux-* | head -n 1)"
+          DTC="$LDIR/scripts/dtc/dtc"
+          "$DTC" -I dtb -O dts "$LDIR/arch/arm64/boot/dts/zte/zx279133-skyworth-sk-d840n.dtb" 2>/dev/null > "$OUT/sk-d840n-final.dts"
+          grep -q 'compatible = "skyworth,sk-d840n", "zte,zx279133";' "$OUT/sk-d840n-final.dts"
+          grep -qE 'reg = <0x0+ 0x200000>;' "$OUT/sk-d840n-final.dts"
+          grep -q 'reg = <0x200000 0x2000000>;' "$OUT/sk-d840n-final.dts"
+          grep -q 'reg = <0x2200000 0x2000000>;' "$OUT/sk-d840n-final.dts"
+          grep -q 'reg = <0x4200000 0x600000>;' "$OUT/sk-d840n-final.dts"
+          grep -q 'reg = <0x4800000 0x400000>;' "$OUT/sk-d840n-final.dts"
+          grep -q 'reg = <0x4c00000 0x800000>;' "$OUT/sk-d840n-final.dts"
+          grep -q 'reg = <0x5400000 0x400000>;' "$OUT/sk-d840n-final.dts"
+          grep -q 'reg = <0x5800000 0x400000>;' "$OUT/sk-d840n-final.dts"
+          grep -q 'reg = <0x5c00000 0xa400000>;' "$OUT/sk-d840n-final.dts"
+          grep -qE 'reg = <0x0+ 0xc400000>;' "$OUT/sk-d840n-final.dts"
+
+          ls -la "$BIN"
+          cp -a "$BIN"/*sk-d840n* "$OUT/"
+          [ -f "$BIN/profiles.json" ] && cp -a "$BIN/profiles.json" "$OUT/"
+          cp -a public-key.pem "$OUT/"
+
+          SYSUP="$(ls "$OUT"/*sk-d840n*squashfs-sysupgrade.bin | head -n 1)"
+          ./staging_dir/host/bin/fwtool -i "$OUT/fwtool-meta.json" "$SYSUP"
+          cat "$OUT/fwtool-meta.json"
+          python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); assert m.get("compat_version")=="1.0", m; assert "skyworth,sk-d840n" in m.get("supported_devices",[]), m' "$OUT/fwtool-meta.json"
+
+          (cd "$OUT" && sha256sum * > SHA256SUMS.txt)
+          cat "$OUT/SHA256SUMS.txt"
+
+      - name: Cleanup signing key
+        if: always()
+        run: |
+          rm -f -- "$RUNNER_TEMP/sk-d840n-signer/private-key.pem" "$PWD/private-key.pem"
+
+      - name: Upload SK-D840N FerroOS firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: ferroos-sk-d840n
+          path: ${{ runner.temp }}/sk-d840n-out/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

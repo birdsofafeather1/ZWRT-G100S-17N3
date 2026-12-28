@@ -249,6 +249,7 @@ pub fn normalize_board(raw: &str) -> String {
         }
         "zte_f7715tv3" => "zte,f7715tv3".to_string(),
         "zte_f7005tv3" | "zte,zxhn-f7005tv3" => "zte,f7005tv3".to_string(),
+        "skyworth_sk-d840n" => "skyworth,sk-d840n".to_string(),
         other => other.to_string(),
     }
 }
@@ -336,9 +337,18 @@ pub fn detect_hw_compat_version(sysroot: &Path) -> Option<String> {
     }
     let mtd_text = fs::read_to_string(resolve_sysroot(sysroot, "/proc/mtd")).ok()?;
     let parts = parse_proc_mtd(&mtd_text);
+    let rescue = parts.iter().find(|p| p.name == "rescue");
+    if board == "skyworth,sk-d840n" {
+        let k1 = parts.iter().find(|p| p.name == "kernel1")?;
+        let u = parts.iter().find(|p| p.name == "ubi")?;
+        return if rescue.is_none() && k1.size == 0x0200_0000 && u.size == 0x0c40_0000 {
+            Some("1.0".to_string())
+        } else {
+            None
+        };
+    }
     let k = parts.iter().find(|p| p.name == "kernel")?;
     let u = parts.iter().find(|p| p.name == "ubi")?;
-    let rescue = parts.iter().find(|p| p.name == "rescue");
 
     if k.size != 0x0100_0000 {
         return None;
