@@ -147,7 +147,10 @@ jobs:
         run: |
           set -euo pipefail
           export BUILD_KEY_APK_SEC="$RUNNER_TEMP/f7005tv3-signer/private-key.pem"
-          trap 'rm -f -- "$BUILD_KEY_APK_SEC"' EXIT
+          # OpenWrt package/index resets MAKEFLAGS and reads $(TOPDIR)/private-key.pem from rules.mk.
+          cp "$BUILD_KEY_APK_SEC" "$PWD/private-key.pem"
+          chmod 600 "$PWD/private-key.pem"
+          trap 'rm -f -- "$BUILD_KEY_APK_SEC" "$PWD/private-key.pem"' EXIT
           jobs=$(nproc)
           if (( jobs > 4 )); then jobs=4; fi
           ram_jobs=$(awk '/^MemTotal:/ {print int($2 / 2200000)}' /proc/meminfo)
@@ -155,6 +158,7 @@ jobs:
           if (( jobs < 1 )); then jobs=1; fi
           make -j"$jobs" BUILD_KEY_APK_SEC="$BUILD_KEY_APK_SEC" || \
             make -j1 V=s BUILD_KEY_APK_SEC="$BUILD_KEY_APK_SEC"
+          rm -f -- "$PWD/private-key.pem"
 
       - name: Verify DTB partition table and collect artifacts
         run: |
@@ -189,7 +193,7 @@ jobs:
       - name: Cleanup signing key
         if: always()
         run: |
-          rm -f -- "$RUNNER_TEMP/f7005tv3-signer/private-key.pem"
+          rm -f -- "$RUNNER_TEMP/f7005tv3-signer/private-key.pem" "$PWD/private-key.pem"
 
       - name: Upload F7005TV3 FerroOS firmware
         uses: actions/upload-artifact@v4
