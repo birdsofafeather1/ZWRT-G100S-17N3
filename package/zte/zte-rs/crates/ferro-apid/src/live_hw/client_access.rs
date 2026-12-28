@@ -164,11 +164,11 @@ impl LanNeighborPolicy {
         policy
     }
 
-    pub fn load(sysroot: &Path) -> Self {
-        let p = if sysroot == Path::new("/") {
-            PathBuf::from("/etc/config/network")
-        } else {
-            sysroot.join("etc/config/network")
+    pub fn load(sysroot: Option<&Path>) -> Self {
+        let p = match sysroot {
+            None => PathBuf::from("/etc/config/network"),
+            Some(root) if root == Path::new("/") => PathBuf::from("/etc/config/network"),
+            Some(root) => root.join("etc/config/network"),
         };
         match fs::read_to_string(p) {
             Ok(text) => Self::from_network_cfg(&text),
