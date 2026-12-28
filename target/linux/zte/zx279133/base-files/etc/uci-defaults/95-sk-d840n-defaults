@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Board-gated defaults for China Mobile Skyworth SK-D840N (vid=5 / TDY0A,
-# HW V2.0, ZX279133, 512 MiB RAM, 256 MiB SPI-NAND, no Wi-Fi, dual USB 3.1,
+# HW V2.0, ZX279133, 512 MiB RAM, 256 MiB SPI-NAND, no Wi-Fi, 1x USB 3.0 + 1x USB 2.0,
 # stock zxboot kernel1 pure-FIT + 196 MiB concatenated UBI).
 grep -qE 'skyworth,sk-d840n' /proc/device-tree/compatible 2>/dev/null || exit 0
 
@@ -19,12 +19,36 @@ uci -q set system.@system[0].compat_version='1.0'
 uci -q commit system
 
 # Upstream OTA manifest publishes G100 images only; keep OTA disabled on SK-D840N
-# so it can never offer or pull a cross-board image.
+# so it can never offer or pull a cross-board image, and drop periodic/hotplug checks.
 if [ -f /etc/config/zte_ota ]; then
 	uci -q set zte_ota.main.enabled='0'
 	uci -q commit zte_ota
 fi
 [ -x /etc/init.d/zte-ota-confirm ] && /etc/init.d/zte-ota-confirm disable 2>/dev/null
+rm -f /etc/hotplug.d/iface/99-zte-ota-check 2>/dev/null || true
+if [ -f /etc/crontabs/root ] && grep -q 'zte-ota check --background' /etc/crontabs/root 2>/dev/null; then
+	sed -i '/zte-ota check --background/d' /etc/crontabs/root 2>/dev/null || true
+fi
+
+# Remove unused local Wi-Fi hotplug leftovers (SK-D840N has no local radio).
+rm -f \
+	/etc/hotplug.d/firmware/11-mt76-caldata \
+	/etc/hotplug.d/firmware/11-mt7916-caldata \
+	/etc/hotplug.d/ieee80211/09-zte-mt76-mac \
+	/etc/hotplug.d/ieee80211/20-zmesh-local-wifi \
+	/etc/hotplug.d/ieee80211/99-g100s-lowlat \
+	/etc/hotplug.d/net/99-zte-wifi-fw4 \
+	2>/dev/null || true
+
+# Remove unused Mini-OLT / FTTR controller leftovers (wired EasyMesh only).
+[ -x /etc/init.d/zwrt-olt ] && /etc/init.d/zwrt-olt disable 2>/dev/null
+rm -f \
+	/usr/sbin/zwrt-olt \
+	/etc/init.d/zwrt-olt \
+	/etc/rc.d/S*zwrt-olt \
+	/etc/rc.d/K*zwrt-olt \
+	/etc/config/zwrt-olt \
+	2>/dev/null || true
 
 if [ "$_migrate" = 1 ]; then
 	uci -q set firewall.@defaults[0].flow_offloading='1'

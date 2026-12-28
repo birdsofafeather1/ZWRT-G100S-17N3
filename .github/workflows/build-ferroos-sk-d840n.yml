@@ -70,6 +70,8 @@ jobs:
           cargo test -p zte-hal --offline --locked
           cargo test -p ferro-upgrade --offline --locked
           cargo test -p zte-ota --offline --locked
+          cargo test -p ferro-migrate --offline --locked
+          cargo test -p ferro-apid --offline --locked
           cargo test -p zte-core-bin --locked --no-default-features --features production,ferro-api
 
       - name: Configure OpenWrt for SK-D840N
@@ -115,8 +117,8 @@ jobs:
             PACKAGE_zmesh-ctl; do
             grep -Fxq "CONFIG_${opt}=y" .config || { echo "::error::Missing CONFIG_${opt}"; exit 1; }
           done
-          if grep -Eq '^CONFIG_(PACKAGE_kmod-tun|PACKAGE_kmod-zte-zx279201|PACKAGE_kmod-mt7996e)=[ym]$' .config; then
-            echo "::error::Unexpected incompatible package enabled"
+          if grep -Eq '^CONFIG_(PACKAGE_kmod-tun|PACKAGE_kmod-zte-zx279201|PACKAGE_kmod-mt7996e|PACKAGE_usteer|PACKAGE_zte-fttrd|PACKAGE_zte-wifi7-runtime|PACKAGE_zte-iptv-runtime|PACKAGE_zte-iptv-omcproxy|PACKAGE_zte-iptv-msd)=[ym]$' .config; then
+            echo "::error::Unexpected incompatible or trimmed package enabled"
             exit 1
           fi
           make -j4 download

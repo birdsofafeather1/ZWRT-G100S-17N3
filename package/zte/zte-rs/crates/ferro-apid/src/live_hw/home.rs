@@ -22,7 +22,7 @@ use super::cache::{
     read_i32_file, read_line_trimmed, read_u64_file, CACHE_PON_HOME, TTL_PON_HOME_MS,
 };
 use super::client_access::{
-    count_access, is_lan_neighbor_dev, is_local_wifi_dev, AccessKind, ClientAccess,
+    count_access, is_local_wifi_dev, AccessKind, ClientAccess, LanNeighborPolicy,
 };
 use super::network::{
     fetch_ip_neighbors, is_optical_bridge_active, latest_wan_rate_kbps, netdev_is_up,
@@ -952,6 +952,7 @@ fn collect_home_clients_with_inputs(
     stale_nb_ips.retain(|ip| !active_nb_ips.contains(ip));
 
     // 2. Parse /proc/net/arp (LAN interfaces only; filter out STALE entries known via rtnetlink)
+    let lan_policy = LanNeighborPolicy::load(sysroot);
     let arp_path = resolve_in_sysroot(sysroot, "/proc/net/arp");
     if let Ok(arp_text) = fs::read_to_string(&arp_path) {
         for line in arp_text.lines().skip(1) {
@@ -963,7 +964,7 @@ fn collect_home_clients_with_inputs(
                 continue;
             };
             let iface = toks[5];
-            if !is_lan_neighbor_dev(iface) {
+            if !lan_policy.allows(iface) {
                 continue;
             }
             let mac = format_mac_str(&mac_bytes);
@@ -1089,14 +1090,14 @@ fn collect_home_clients_with_inputs(
                 e.online = true;
             }
             // A lease may already exist; only fill missing link evidence.
-            if valid_state && e.access.kind == AccessKind::Unknown && is_lan_neighbor_dev(&nb.device) {
+            if valid_state && e.access.kind == AccessKind::Unknown && lan_policy.allows(&nb.device) {
                 let access = ClientAccess::from_interface(&nb.device);
                 if access.kind != AccessKind::Unknown {
                     e.interface = nb.device;
                     e.access = access;
                 }
             }
-        } else if valid_state && usable_ip && is_lan_neighbor_dev(&nb.device) {
+        } else if valid_state && usable_ip && lan_policy.allows(&nb.device) {
             by_mac.insert(
                 norm.clone(),
                 HomeClientEntry {

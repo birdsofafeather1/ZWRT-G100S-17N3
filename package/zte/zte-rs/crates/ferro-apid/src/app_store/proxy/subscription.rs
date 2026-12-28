@@ -119,6 +119,56 @@ pub(super) fn sync_tproxy(
     ))
 }
 
+/// Ensure a safe default `sniffer:` block exists for Mihomo TUN/mixed subscriptions
+/// so domain rules match even when dnsmasq does not use Fake-IP.
+pub(super) fn sync_mihomo_sniffer(
+    app: &str,
+    mut yaml: String,
+    meta: &ProxyEngineMeta,
+) -> (String, &'static str) {
+    if app != "mihomo" || !matches!(meta.mode.as_str(), "tun" | "mixed") {
+        return (yaml, "");
+    }
+    let has_sniffer = yaml.lines().any(|raw| {
+        let trimmed = raw.trim_start_matches('\u{feff}');
+        if trimmed.starts_with([' ', '\t', '#']) {
+            return false;
+        }
+        let key = trimmed.split_once(':').map_or("", |(k, _)| k.trim());
+        matches!(key, "sniffer" | "\"sniffer\"" | "'sniffer'")
+    });
+    if has_sniffer {
+        return (yaml, "");
+    }
+    let eol = if yaml.contains("\r\n") { "\r\n" } else { "\n" };
+    let block = [
+        "sniffer:",
+        "  enable: true",
+        "  force-dns-mapping: true",
+        "  parse-pure-ip: true",
+        "  sniff:",
+        "    TLS:",
+        "      ports: [443, 8443]",
+        "    HTTP:",
+        "      ports: [80, 8080-8880]",
+        "      override-destination: true",
+    ]
+    .join(eol);
+    let prefix = if yaml.ends_with('\n') || yaml.is_empty() {
+        ""
+    } else {
+        eol
+    };
+    let addition_len = prefix.len() + block.len() + eol.len();
+    if yaml.len().saturating_add(addition_len) > MAX_SUB_CONFIG_BYTES {
+        return (yaml, "");
+    }
+    yaml.push_str(prefix);
+    yaml.push_str(&block);
+    yaml.push_str(eol);
+    (yaml, "；已自动补齐默认 sniffer 域名嗅探配置")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,5 +258,24 @@ mod tests {
         }
         let huge = format!("mode: rule\n#{}", "x".repeat(MAX_SUB_CONFIG_BYTES - 12));
         assert!(sync_tproxy("mihomo", huge, &meta()).is_err());
+    }
+
+    #[test]
+    fn tun_sniffer_added_once_and_preserves_existing_block() {
+        let mut m = meta();
+        m.mode = "tun".into();
+        let src = "mixed-port: 7890\nmode: rule\n";
+        let (out, note) = sync_mihomo_sniffer("mihomo", src.into(), &m);
+        assert!(out.contains("sniffer:\n  enable: true\n"));
+        assert!(note.contains("sniffer"));
+        let (out2, note2) = sync_mihomo_sniffer("mihomo", out.clone(), &m);
+        assert_eq!(out2, out);
+        assert!(note2.is_empty());
+
+        let custom = "mode: rule\nsniffer:\n  enable: false\n";
+        assert_eq!(
+            sync_mihomo_sniffer("mihomo", custom.into(), &m),
+            (custom.into(), "")
+        );
     }
 }

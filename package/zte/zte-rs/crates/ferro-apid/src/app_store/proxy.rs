@@ -1979,6 +1979,53 @@ fn stop_single_proxy_process_live(app: &str) {
     stop_by_pidfile_or_proc(&pid_path, proc_names);
 }
 
+fn ensure_mihomo_tun_firewall_live(enable: bool) {
+    if !enable {
+        if run_clean_status_timeout("uci", &["-q", "get", "firewall.mihomo_tun"], 3_000).is_ok() {
+            let _ = run_clean_status_timeout("uci", &["-q", "delete", "firewall.mihomo_tun"], 3_000);
+            let _ = run_clean_status_timeout("uci", &["-q", "delete", "firewall.mihomo_lan_to_tun"], 3_000);
+            let _ = run_clean_status_timeout("uci", &["-q", "delete", "firewall.mihomo_tun_to_lan"], 3_000);
+            let _ = run_clean_status_timeout("uci", &["commit", "firewall"], 5_000);
+            let _ = run_clean_status_timeout("fw4", &["reload"], 10_000);
+        }
+        return;
+    }
+    let cmds: &[&[&str]] = &[
+        &["-q", "set", "firewall.mihomo_tun=zone"],
+        &["-q", "set", "firewall.mihomo_tun.name=mihomo_tun"],
+        &["-q", "set", "firewall.mihomo_tun.device=Meta"],
+        &["-q", "set", "firewall.mihomo_tun.input=ACCEPT"],
+        &["-q", "set", "firewall.mihomo_tun.output=ACCEPT"],
+        &["-q", "set", "firewall.mihomo_tun.forward=ACCEPT"],
+        &["-q", "set", "firewall.mihomo_tun.masq=0"],
+        &["-q", "set", "firewall.mihomo_tun.mtu_fix=1"],
+        &["-q", "set", "firewall.mihomo_lan_to_tun=forwarding"],
+        &["-q", "set", "firewall.mihomo_lan_to_tun.src=lan"],
+        &["-q", "set", "firewall.mihomo_lan_to_tun.dest=mihomo_tun"],
+        &["-q", "set", "firewall.mihomo_tun_to_lan=forwarding"],
+        &["-q", "set", "firewall.mihomo_tun_to_lan.src=mihomo_tun"],
+        &["-q", "set", "firewall.mihomo_tun_to_lan.dest=lan"],
+    ];
+    for args in cmds {
+        let _ = run_clean_status_timeout("uci", args, 3_000);
+    }
+    let _ = run_clean_status_timeout("uci", &["commit", "firewall"], 5_000);
+    let _ = run_clean_status_timeout("fw4", &["reload"], 10_000);
+}
+
+fn wait_mihomo_tun_ready(app: &str, mode: &str) {
+    if app != "mihomo" || !matches!(mode, "tun" | "mixed") {
+        return;
+    }
+    let deadline = Instant::now() + Duration::from_millis(5_000);
+    while Instant::now() < deadline {
+        if Path::new("/sys/class/net/Meta").exists() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
+}
+
 fn verify_proxy_started_and_stable(proc_names: &[&str]) -> bool {
     let deadline = Instant::now() + Duration::from_millis(1000);
     let mut saw_pid = false;
@@ -2945,6 +2992,9 @@ fn control_proxy_engine_locked(
             if should_teardown_tproxy(None, app) {
                 let _ = apply_tproxy_hooks_live(false, meta.tproxy_port, None, None, None);
             }
+            if app == "mihomo" {
+                ensure_mihomo_tun_firewall_live(false);
+            }
             Ok(npu_note)
         }
         "start" | "restart" => {
@@ -3103,6 +3153,14 @@ fn control_proxy_engine_locked(
                 }
             } else if should_teardown_tproxy(None, app) {
                 let _ = apply_tproxy_hooks_live(false, meta.tproxy_port, None, None, None);
+            }
+
+            if app == "mihomo" {
+                let tun_mode = matches!(meta.mode.as_str(), "tun" | "mixed");
+                ensure_mihomo_tun_firewall_live(tun_mode);
+                if tun_mode {
+                    wait_mihomo_tun_ready(app, &meta.mode);
+                }
             }
 
             let mut npu_note: Option<String> = None;
@@ -3369,6 +3427,12 @@ pub(super) fn handle_proxy_engine_post(
             let prev_meta = load_proxy_meta(None, app);
             let (payload, sync_note) = subscription::sync_tproxy(app, payload, &prev_meta)
                 .map_err(|e| HttpResponse::error_json(422, "SUB_CONFIG_ERROR", e, req_id))?;
+            let (payload, sniff_note) = subscription::sync_mihomo_sniffer(app, payload, &prev_meta);
+            let sync_note = if sniff_note.is_empty() {
+                sync_note.to_string()
+            } else {
+                format!("{sync_note}{sniff_note}")
+            };
             let kb = payload.len().div_ceil(1024);
             let mut meta = prev_meta;
             meta.sub_url = sub_url;
@@ -3438,7 +3502,7 @@ pub(super) fn handle_proxy_engine_post(
         } else {
             format!("订阅已拉取（{kb} KB · {preview}）并写入 {cfg_path}，点击「启动核心」生效")
         };
-        msg.push_str(sync_note);
+        msg.push_str(&sync_note);
         if let Some(note) = npu_note {
             msg.push_str(&format!("（{note}）"));
         }
