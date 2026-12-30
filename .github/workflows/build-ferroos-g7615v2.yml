@@ -62,6 +62,8 @@ jobs:
           rustup target add aarch64-unknown-linux-musl
           cd package/zte/zte-rs
           cargo test -p zte-hal --offline --locked
+          cargo test -p zte-npu-ctl --offline --locked
+          cargo test -p zwrt-olt --offline --locked
           cargo test -p ferro-upgrade --offline --locked
           cargo test -p zte-ota --offline --locked
           cargo test -p ferro-migrate --offline --locked
@@ -107,6 +109,8 @@ jobs:
             PACKAGE_ferro-web \
             PACKAGE_zte-core \
             PACKAGE_kmod-npu-tun \
+            PACKAGE_kmod-zte-zx279201 \
+            PACKAGE_zte-fttrd \
             PACKAGE_kmod-mt76 \
             PACKAGE_kmod-mt7915e \
             PACKAGE_kmod-mt7916-firmware \
@@ -118,7 +122,7 @@ jobs:
             PACKAGE_zmesh-agent; do
             grep -Fxq "CONFIG_${opt}=y" .config || { echo "::error::Missing CONFIG_${opt}"; exit 1; }
           done
-          if grep -Eq '^CONFIG_(PACKAGE_kmod-tun|PACKAGE_kmod-zte-zx279201|PACKAGE_kmod-mt7996e|PACKAGE_kmod-ath12k|PACKAGE_zte-fttrd|PACKAGE_zte-miniolt|PACKAGE_zte-wifi7-runtime|PACKAGE_luci)=[ym]$' .config; then
+          if grep -Eq '^CONFIG_(PACKAGE_kmod-tun|PACKAGE_kmod-mt7996e|PACKAGE_kmod-ath12k|PACKAGE_zte-miniolt|PACKAGE_zte-wifi7-runtime|PACKAGE_luci)=[ym]$' .config; then
             echo "::error::Unexpected incompatible or trimmed package enabled"
             exit 1
           fi
@@ -187,6 +191,10 @@ jobs:
           grep -q 'reg = <0x2700000 0xd800000>;' "$OUT/g7615v2-final.dts"
           grep -q 'reg = <0xff00000 0x100000>;' "$OUT/g7615v2-final.dts"
           grep -qE 'reg = <0x0+ 0x93000000 0x0+ 0x2000000>;' "$OUT/g7615v2-final.dts"
+          grep -q 'compatible = "zte,zx279201";' "$OUT/g7615v2-final.dts"
+          grep -q 'zte,split-write;' "$OUT/g7615v2-final.dts"
+          grep -q 'zte,companion-fttr;' "$OUT/g7615v2-final.dts"
+          ! grep -q 'zte,woe-ext-desc-32b;' "$OUT/g7615v2-final.dts"
 
           ls -la "$BIN"
           cp -a "$BIN"/*g7615v2* "$OUT/"
