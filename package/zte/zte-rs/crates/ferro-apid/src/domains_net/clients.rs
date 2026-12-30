@@ -18,7 +18,7 @@ use crate::http::{extract_json_string, HttpRequest, HttpResponse};
 use crate::infra::json::{extract_json_value_raw, parse_json_str_map_with};
 use crate::infra::sys::write_file_atomic;
 use crate::live_hw::client_access::{
-    count_access, is_lan_neighbor_dev, is_local_wifi_dev, AccessKind, ClientAccess,
+    count_access, is_local_wifi_dev, AccessKind, ClientAccess, LanNeighborPolicy,
 };
 use crate::receipt::HwProgrammed;
 use crate::snapshot::{resolve_in_sysroot, BoardCapabilities};
@@ -246,6 +246,7 @@ fn is_usable_lan_neighbor_ip(ip: &str) -> bool {
 fn merge_neighbors_into_clients(
     by_mac: &mut BTreeMap<String, ClientEntry>,
     neighbors: Vec<crate::live_hw::LiveNeighbor>,
+    lan_policy: &LanNeighborPolicy,
 ) -> bool {
     let mut discovered = false;
     for nb in neighbors {
@@ -267,7 +268,7 @@ fn merge_neighbors_into_clients(
                 e.online = true;
             }
             // A lease may already exist; only fill missing link evidence.
-            if valid_state && e.access.kind == AccessKind::Unknown && is_lan_neighbor_dev(&nb.device)
+            if valid_state && e.access.kind == AccessKind::Unknown && lan_policy.allows(&nb.device)
             {
                 let access = ClientAccess::from_interface(&nb.device);
                 if access.kind != AccessKind::Unknown {
@@ -275,7 +276,7 @@ fn merge_neighbors_into_clients(
                     e.access = access;
                 }
             }
-        } else if valid_state && usable_ip && is_lan_neighbor_dev(&nb.device) {
+        } else if valid_state && usable_ip && lan_policy.allows(&nb.device) {
             by_mac.insert(
                 norm.clone(),
                 new_client_entry(norm, nb.ip, String::new(), nb.device, online_state, 0),
@@ -860,6 +861,7 @@ pub(super) fn collect_clients(
 
     // 1b. Fetch live IPv4/IPv6 neighbors upfront so `/proc/net/arp` flags=0x2 (which Linux sets
     //     for STALE entries too) does not falsely resurrect offline devices.
+    let lan_policy = LanNeighborPolicy::load(sysroot);
     let neighbors = crate::live_hw::fetch_ip_neighbors(sysroot);
     let mut active_nb_ips: BTreeSet<String> = BTreeSet::new();
     let mut stale_nb_ips: BTreeSet<String> = BTreeSet::new();
@@ -891,7 +893,7 @@ pub(super) fn collect_clients(
             }
             let mac = format_mac_str(&mac_bytes);
             let iface = toks[5].to_string();
-            if !is_lan_neighbor_dev(&iface) {
+            if !lan_policy.allows(&iface) {
                 continue;
             }
             let flags = u32::from_str_radix(toks[2].trim_start_matches("0x"), 16).unwrap_or(0);
@@ -1120,7 +1122,7 @@ pub(super) fn collect_clients(
     }
 
     // 6b. Merge live IPv4/IPv6 neighbors (fills IP for Wi-Fi/static clients and discovers IPv6-only LAN clients)
-    if merge_neighbors_into_clients(&mut by_mac, neighbors) {
+    if merge_neighbors_into_clients(&mut by_mac, neighbors, &lan_policy) {
         any_source = true;
     }
 
@@ -3153,6 +3155,7 @@ mod tests {
                     family: "ipv6",
                 },
             ],
+            &LanNeighborPolicy::default(),
         );
         assert!(discovered);
         assert!(by_mac.contains_key("aa:bb:cc:dd:ee:88"));

@@ -605,15 +605,15 @@ pub fn step_s07_idle_services_and_mem_slim(env: &Env) -> Result<(), String> {
                 }),
             };
             if should_write {
-                let desired = "# Managed by FerroOS ferro-migrate (unified with 95-g100s-opt.conf)\n\
-                               net.netfilter.nf_conntrack_buckets=8192\n\
-                               net.netfilter.nf_conntrack_max=16384\n";
+                let desired = "# Managed by FerroOS ferro-migrate (512 MiB balanced conntrack)\n\
+                               net.netfilter.nf_conntrack_buckets=16384\n\
+                               net.netfilter.nf_conntrack_max=32768\n";
                 if fs::read_to_string(&ct_path).ok().as_deref() != Some(desired) {
                     atomic_io::write_atomic_str(&ct_path, desired, 0o644)
                         .map_err(|e| format!("S07 write 96-g100-conntrack.conf failed: {e}"))?;
                 }
                 if env.is_live {
-                    let _ = fs::write("/proc/sys/net/netfilter/nf_conntrack_max", "16384\n");
+                    let _ = fs::write("/proc/sys/net/netfilter/nf_conntrack_max", "32768\n");
                 }
             }
         }

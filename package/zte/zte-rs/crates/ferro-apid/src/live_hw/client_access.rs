@@ -2,7 +2,8 @@
 //! Shared link evidence for the home snapshot and the full client list.
 //! A bridge, a lease and a traffic counter say nothing about the physical link.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -46,6 +47,158 @@ pub(crate) fn is_lan_neighbor_dev(dev: &str) -> bool {
         || dev.starts_with("eth")
         || dev.starts_with("sfp")
         || is_local_wifi_dev(dev)
+}
+
+/// Dynamic LAN neighbor policy derived from `/etc/config/network`.
+/// Excludes ports reassigned to `wan*` (e.g. `lan1` used as Ethernet WAN)
+/// or removed from `br-lan` when bridge port membership is declared.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct LanNeighborPolicy {
+    has_network_cfg: bool,
+    wan_devices: BTreeSet<String>,
+    br_lan_ports: BTreeSet<String>,
+}
+
+fn base_netdev_name(raw: &str) -> String {
+    let trimmed = raw.trim().trim_start_matches('@');
+    trimmed
+        .split('.')
+        .next()
+        .unwrap_or(trimmed)
+        .trim()
+        .to_ascii_lowercase()
+}
+
+fn unquote_uci_val(raw: &str) -> &str {
+    raw.trim().trim_matches(|c| c == '\'' || c == '"')
+}
+
+impl LanNeighborPolicy {
+    pub fn from_network_cfg(text: &str) -> Self {
+        let mut policy = Self {
+            has_network_cfg: true,
+            ..Self::default()
+        };
+        let mut section_kind = String::new();
+        let mut section_name = String::new();
+        let mut device_name = String::new();
+        let mut device_ports: Vec<String> = Vec::new();
+        let mut iface_devices: Vec<String> = Vec::new();
+
+        let flush = |policy: &mut Self,
+                     kind: &str,
+                     name: &str,
+                     dev_name: &str,
+                     ports: &[String],
+                     idevs: &[String]| {
+            if kind == "interface" {
+                let low = name.to_ascii_lowercase();
+                if low == "wan" || low.starts_with("wan") {
+                    for d in idevs {
+                        let base = base_netdev_name(d);
+                        if !base.is_empty() && base != "br-lan" && base != "lo" {
+                            policy.wan_devices.insert(base);
+                        }
+                    }
+                }
+            } else if kind == "device" && dev_name == "br-lan" {
+                for p in ports {
+                    let base = base_netdev_name(p);
+                    if !base.is_empty() {
+                        policy.br_lan_ports.insert(base);
+                    }
+                }
+            }
+        };
+
+        for raw in text.lines() {
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(rest) = line.strip_prefix("config ") {
+                flush(
+                    &mut policy,
+                    &section_kind,
+                    &section_name,
+                    &device_name,
+                    &device_ports,
+                    &iface_devices,
+                );
+                let mut it = rest.split_ascii_whitespace();
+                section_kind = it.next().unwrap_or("").to_string();
+                section_name = unquote_uci_val(it.next().unwrap_or("")).to_string();
+                device_name.clear();
+                device_ports.clear();
+                iface_devices.clear();
+                continue;
+            }
+            let rest = line
+                .strip_prefix("option ")
+                .or_else(|| line.strip_prefix("list "));
+            let Some(rest) = rest else {
+                continue;
+            };
+            let mut it = rest.split_ascii_whitespace();
+            let Some(key) = it.next() else {
+                continue;
+            };
+            let Some(val_raw) = it.next() else {
+                continue;
+            };
+            let val = unquote_uci_val(val_raw).to_string();
+            match (section_kind.as_str(), key) {
+                ("interface", "device") | ("interface", "ifname") => iface_devices.push(val),
+                ("device", "name") => device_name = val,
+                ("device", "ports") => device_ports.push(val),
+                _ => {}
+            }
+        }
+        flush(
+            &mut policy,
+            &section_kind,
+            &section_name,
+            &device_name,
+            &device_ports,
+            &iface_devices,
+        );
+        policy
+    }
+
+    pub fn load(sysroot: Option<&Path>) -> Self {
+        let p = match sysroot {
+            None => PathBuf::from("/etc/config/network"),
+            Some(root) if root == Path::new("/") => PathBuf::from("/etc/config/network"),
+            Some(root) => root.join("etc/config/network"),
+        };
+        match fs::read_to_string(p) {
+            Ok(text) => Self::from_network_cfg(&text),
+            Err(_) => Self::default(),
+        }
+    }
+
+    pub fn allows(&self, dev: &str) -> bool {
+        let trimmed = dev.trim();
+        if !is_lan_neighbor_dev(trimmed) {
+            return false;
+        }
+        if !self.has_network_cfg
+            || matches!(trimmed, "" | "br-lan" | "mesh-eth")
+            || is_local_wifi_dev(trimmed)
+        {
+            return true;
+        }
+        let base = base_netdev_name(trimmed);
+        if self.wan_devices.contains(&base) {
+            return false;
+        }
+        if !self.br_lan_ports.is_empty()
+            && (base.starts_with("lan") || base.starts_with("eth") || base.starts_with("sfp"))
+        {
+            return self.br_lan_ports.contains(&base);
+        }
+        true
+    }
 }
 
 impl ClientAccess {
@@ -344,5 +497,39 @@ mod tests {
         assert_eq!(history.entries.len(), MAX_ACCESS_HISTORY);
         assert_eq!(history.entries[&key(0)].1.kind, AccessKind::Wifi);
         assert!(!history.entries.contains_key(&key(1)));
+    }
+
+    #[test]
+    fn lan_neighbor_policy_excludes_wan_reassigned_lan_port() {
+        let cfg = "\
+config device
+\toption name 'br-lan'
+\toption type 'bridge'
+\tlist ports 'lan2'
+\tlist ports 'lan3'
+\tlist ports 'lan4'
+
+config interface 'wan'
+\toption device 'lan1'
+\toption proto 'dhcp'
+
+config interface 'wan6'
+\toption device 'lan1.100'
+\toption proto 'dhcpv6'
+";
+        let policy = LanNeighborPolicy::from_network_cfg(cfg);
+        assert!(!policy.allows("lan1"));
+        assert!(!policy.allows("lan1.100"));
+        assert!(!policy.allows("wan"));
+        assert!(policy.allows("lan2"));
+        assert!(policy.allows("br-lan"));
+        assert!(policy.allows("phy0-ap0"));
+        assert!(!policy.allows("eth0"));
+        assert!(!policy.allows("sfp-wan"));
+
+        let empty = LanNeighborPolicy::default();
+        assert!(empty.allows("lan1"));
+        assert!(empty.allows("br-lan"));
+        assert!(!empty.allows("pon"));
     }
 }

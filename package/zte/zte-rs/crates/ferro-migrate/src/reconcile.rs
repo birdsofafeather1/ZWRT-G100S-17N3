@@ -609,6 +609,32 @@ pub fn reconcile_r6_ota_crontab_ensure(env: &Env) -> Result<bool, String> {
     }
     let cron_path = env.path("/etc/crontabs/root");
     let existing = fs::read_to_string(&cron_path).unwrap_or_default();
+    let board = env.board_name();
+    let skip_ota_cron = matches!(
+        board.as_str(),
+        "zte,g7615v2" | "zte,zxhn-g7615v2" | "skyworth,sk-d840n" | "zte,f7005tv3"
+    ) || env.dt_compatibles().iter().any(|c| {
+        matches!(
+            c.as_str(),
+            "zte,g7615v2" | "zte,zxhn-g7615v2" | "skyworth,sk-d840n" | "zte,f7005tv3"
+        )
+    });
+    if skip_ota_cron {
+        let kept: Vec<&str> = existing
+            .lines()
+            .filter(|l| !l.contains(CRON_CMD))
+            .collect();
+        if kept.len() != existing.lines().count() {
+            let mut out = kept.join("\n");
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            atomic_io::write_atomic_str(&cron_path, &out, 0o600)
+                .map_err(|e| format!("R6 prune non-G100 OTA cron failed: {e}"))?;
+            return Ok(true);
+        }
+        return Ok(false);
+    }
 
     let seed = env
         .discover_duid_mac()
@@ -1062,7 +1088,7 @@ pub fn reconcile_r11_v602_daemon_and_sysctl_hygiene(env: &Env) -> Result<bool, S
         }
     }
 
-    // 3. Managed 96-g100-conntrack.conf -> nf_conntrack_max=16384 (skip on Filogic / Rockchip / x86_64)
+    // 3. Managed 96-g100-conntrack.conf -> nf_conntrack_max=32768 (skip on Filogic / Rockchip / x86_64)
     if !env.is_mtk_filogic_board()
         && !env.is_rockchip_board()
         && !env.is_x86_64_board()
@@ -1082,15 +1108,15 @@ pub fn reconcile_r11_v602_daemon_and_sysctl_hygiene(env: &Env) -> Result<bool, S
                 }),
             };
             if should_write {
-                let desired = "# Managed by FerroOS ferro-migrate (unified with 95-g100s-opt.conf)\n\
-                               net.netfilter.nf_conntrack_buckets=8192\n\
-                               net.netfilter.nf_conntrack_max=16384\n";
+                let desired = "# Managed by FerroOS ferro-migrate (512 MiB balanced conntrack)\n\
+                               net.netfilter.nf_conntrack_buckets=16384\n\
+                               net.netfilter.nf_conntrack_max=32768\n";
                 if fs::read_to_string(&ct_path).ok().as_deref() != Some(desired) {
                     atomic_io::write_atomic_str(&ct_path, desired, 0o644)
                         .map_err(|e| format!("R11 write 96-g100-conntrack.conf failed: {e}"))?;
                     changed = true;
                     if env.is_live {
-                        let _ = fs::write("/proc/sys/net/netfilter/nf_conntrack_max", "16384\n");
+                        let _ = fs::write("/proc/sys/net/netfilter/nf_conntrack_max", "32768\n");
                     }
                 }
             }
@@ -1288,7 +1314,7 @@ mod r5_ipsec_unshadow_tests {
         );
         assert!(fs::read_to_string(root.join("etc/sysctl.d/96-g100-conntrack.conf"))
             .unwrap()
-            .contains("nf_conntrack_max=16384"));
+            .contains("nf_conntrack_max=32768"));
 
         // Pass 2 must be 100% idempotent (zero mutations)
         assert!(!reconcile_r5_unshadow_rc_local_and_keep(&env).unwrap());

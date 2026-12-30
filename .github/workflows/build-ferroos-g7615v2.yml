@@ -2,9 +2,6 @@ name: Build FerroOS v6.1.5 for ZTE ZXHN G7615V2 (Unicom)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feat/g7615v2-ferroos-v6.1.5
 
 permissions:
   contents: read
