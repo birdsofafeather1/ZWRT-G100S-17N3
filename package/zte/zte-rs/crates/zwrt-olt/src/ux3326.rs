@@ -113,6 +113,9 @@ pub const MTD_CALIB_FILENAMES: &[&str] = &[
     "BOB_UX3326S.bin",
     "bob/bob_ux3326s.bin",
     "bobdefault_ux3326s.bin",
+    "bob_ux3326.bin",
+    "BOB_UX3326.bin",
+    "bob/bob_ux3326.bin",
 ];
 
 /// Maximum bytes read from an MTD char device during read-only JFFS2 scan (8 MiB).
@@ -1423,7 +1426,8 @@ impl Ux3326Calibration {
         None
     }
 
-    /// Extracts and IEEE-CRC32-validates `bob_ux3326s.bin` (5,744 B) from a raw JFFS2 MTD buffer.
+    /// Extracts and IEEE-CRC32-validates `bob_ux3326s.bin` (5,744 B) or legacy
+    /// `bob_ux3326.bin` (1,344 B) from a raw JFFS2 MTD buffer.
     pub fn load_from_mtd_bytes(mtd_bytes: &[u8], source_label: &str) -> Result<Self> {
         Self::extract_factory(mtd_bytes, source_label).map(|(cal, _)| cal)
     }
@@ -1431,13 +1435,13 @@ impl Ux3326Calibration {
     fn extract_factory(mtd_bytes: &[u8], source_label: &str) -> Result<(Self, Vec<u8>)> {
         for &fname in MTD_CALIB_FILENAMES {
             if let Some(raw) = jffs2_ro::extract_jffs2_file(mtd_bytes, fname) {
-                let mut cal = Self::parse_5744(&raw)?;
+                let mut cal = Self::parse_bytes(&raw)?;
                 cal.source_path = Some(PathBuf::from(format!("{source_label}:/{fname}")));
                 return Ok((cal, raw));
             }
         }
         Err(OltError::Io(format!(
-            "在只读 MTD 分区 {source_label} 中未找到有效 5744B bob_ux3326s.bin"
+            "在只读 MTD 分区 {source_label} 中未找到有效 bob_ux3326s.bin (5744B) 或 bob_ux3326.bin (1344B)"
         )))
     }
 
@@ -1470,14 +1474,19 @@ impl Ux3326Calibration {
 
             #[cfg(target_os = "linux")]
             if dev_dir == Path::new("/dev") {
-                if let Some((raw, rel)) = linux_mtd_ro::read_file_from_mtdblock_jffs2_ro(
-                    mtd_num,
-                    MTD_CALIB_FILENAMES,
-                    UX3326S_CAL_SIZE,
-                ) {
-                    if let Ok(mut cal) = Self::parse_5744(&raw) {
-                        cal.source_path = Some(PathBuf::from(format!("{label}:/{rel}")));
-                        return Ok(Some((cal, raw)));
+                for (names, expected_len) in [
+                    (&MTD_CALIB_FILENAMES[..4], UX3326S_CAL_SIZE),
+                    (&MTD_CALIB_FILENAMES[4..], UX3326_CAL_SIZE),
+                ] {
+                    if let Some((raw, rel)) = linux_mtd_ro::read_file_from_mtdblock_jffs2_ro(
+                        mtd_num,
+                        names,
+                        expected_len,
+                    ) {
+                        if let Ok(mut cal) = Self::parse_bytes(&raw) {
+                            cal.source_path = Some(PathBuf::from(format!("{label}:/{rel}")));
+                            return Ok(Some((cal, raw)));
+                        }
                     }
                 }
             }

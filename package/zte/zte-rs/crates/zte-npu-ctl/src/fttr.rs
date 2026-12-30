@@ -61,6 +61,7 @@ pub enum FttrBoardId {
     G100s17n3,
     G100p17n3_256m,
     G100p17n6,
+    G7615v2,
     G7715v5,
     Unknown(String),
 }
@@ -71,6 +72,7 @@ impl FttrBoardId {
             Self::G100s17n3 => "g100s-17n3",
             Self::G100p17n3_256m => "g100p-17n3-256m",
             Self::G100p17n6 => "g100p-17n6",
+            Self::G7615v2 => "g7615v2",
             Self::G7715v5 => "g7715v5",
             Self::Unknown(s) => s.as_str(),
         }
@@ -84,6 +86,8 @@ impl FttrBoardId {
             Self::G100p17n3_256m
         } else if lower.contains("g100s-17n3") {
             Self::G100s17n3
+        } else if lower.contains("g7615v2") {
+            Self::G7615v2
         } else if lower.contains("g7715v5") {
             Self::G7715v5
         } else {
@@ -207,6 +211,7 @@ impl FttrCapabilityMatrix {
             FttrBoardId::G100s17n3 => Self::build_17n3(FttrBoardId::G100s17n3, 14, true),
             FttrBoardId::G100p17n3_256m => Self::build_17n3(FttrBoardId::G100p17n3_256m, 10, true),
             FttrBoardId::G100p17n6 => Self::build_17n3(FttrBoardId::G100p17n6, 11, true),
+            FttrBoardId::G7615v2 => Self::build_17n3(FttrBoardId::G7615v2, 77, true),
             FttrBoardId::G7715v5 => Self::build_17n3(FttrBoardId::G7715v5, 115, true),
             FttrBoardId::Unknown(name) => Self {
                 board_id: FttrBoardId::Unknown(name),
@@ -387,6 +392,7 @@ pub fn probe_fttr_capabilities_with(fs_ops: &dyn TopologyFs) -> FttrCapabilityMa
             FttrCapabilityMatrix::build_17n3(FttrBoardId::G100p17n3_256m, 10, dt_fttr)
         }
         FttrBoardId::G100p17n6 => FttrCapabilityMatrix::build_17n3(FttrBoardId::G100p17n6, 11, dt_fttr),
+        FttrBoardId::G7615v2 => FttrCapabilityMatrix::build_17n3(FttrBoardId::G7615v2, 77, dt_fttr),
         FttrBoardId::G7715v5 => FttrCapabilityMatrix::build_17n3(FttrBoardId::G7715v5, 115, dt_fttr),
         FttrBoardId::Unknown(other) => FttrCapabilityMatrix::for_board(FttrBoardId::Unknown(other)),
     }

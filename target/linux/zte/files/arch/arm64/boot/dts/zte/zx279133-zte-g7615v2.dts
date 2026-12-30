@@ -38,15 +38,23 @@
  *              in 1028B bob_GN28L96_gpon.bin, CRC32=0xf9326fc9);
  *              S45BSP_power_and_driver_cap (vid=77) writes 0x10e2006c = 0x228a2890;
  *              laser TX power-down sits on gpio2.2 (active-low).
+ *  - Downstream FTTR mini-OLT:
+ *              Confirmed from OEM G7615V2-G-C V3.0.5P1N11 kmodule.img (37 .ko):
+ *              NO fpga_download.ko / Xilinx bitstream exists; companion chip is
+ *              ZTE ZX279201 on &ssp0 (CS0, split-write 4B+4B from spi_writebs /
+ *              spi_readbs_2frames) + Semtech UX3326 on hardware &i2c1 (p0-8/p0-9,
+ *              addr 0x60, 1344B bob_ux3326.bin in mtd3 CRC32=0x75ea2097).
+ *              plat_132.ko product_201_xmac_init binds 2.5G RTL8226B/8221B to
+ *              ZX279201 XMAC3/port@3 (eth0 conduit + 0x0703 TPID, UNI57) and
+ *              mini-OLT to XMAC2/port@2 (0x0701/0x0702 TPIDs).
  *  - USB:      Dual xHCI (&usb2 @ 0x15008000 and &usb3 @ 0x15010000)
  *  - Wi-Fi:    MediaTek MT7916 Wi-Fi 6 DBDC (4 KiB 0x7916 caldata in "wlan"
  *              extracted read-only by zte-wlan-caldata for mt76; dual PCIe0/1
- *              HIFs & 32 MiB WOE offload window @ 0x93000000 enabled).
+ *              HIFs & 32 MiB WOE offload window @ 0x93000000 enabled; do NOT
+ *              set zte,woe-ext-desc-32b so MT7916 keeps 16B WOE with UNI57).
  *  - Unadapted subsystems:
- *              * FTTR downstream optical port (OEM netdev "mini-olt" via external
- *                FPGA + UX3326 / TSO40421 / TSO40201 on I2C1 and internal switch
- *                PORT2MINIOLT) and VoIP POTS (tdm.ko / voip_codec.ko / dsp_dev.ko):
- *                no open-source drivers in ZWRT; omitted without placeholder bindings.
+ *              * VoIP POTS (tdm.ko / voip_codec.ko / dsp_dev.ko): no open-source
+ *                drivers in ZWRT; omitted without placeholder bindings.
  *              * Front-panel LEDs: all 11 GPIO LEDs probed on real hardware
  *                (power=gpio1.13, wps=gpio0.5, usb=gpio0.13, wlan=gpio1.6,
  *                phone=gpio1.10, los=gpio1.11, pon=gpio1.12, lan1..4=gpio4.2..5,
@@ -197,6 +205,75 @@
 	status = "okay";
 };
 
+/*
+ * Downstream FTTR mini-OLT UX3326 optical transceiver I2C bus (OEM bspdriver.ko
+ * i2c1_setup @ 0x18a8 -> i2c_get_adapter(1), addr 0x60). Keep &pinctrl without
+ * 0x7c because S45BSP_power_and_driver_cap for vid=77 only configures 0x6c.
+ */
+fttr_i2c: &i2c1 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c1_pins>;
+};
+
+/*
+ * Release p1-1 (gpio1.0) so SSP0 only claims p1-0/p1-2/p1-3/p1-4 (matching
+ * G100S and G7615AV5). Do NOT force reset-gpios on &mdio0 until GpioInfoTbl
+ * assignment/polarity is confirmed on live hardware; U-Boot releases PHY reset.
+ */
+&ssp0_pins {
+	pins = "p1-0", "p1-2", "p1-3", "p1-4";
+};
+
+&ssp0 {
+	status = "okay";
+
+	zx279201: ethernet-switch@0 {
+		compatible = "zte,zx279201";
+		reg = <0>;
+		spi-max-frequency = <500000>;
+		spi-cpha;
+		zte,split-write;
+		zte,frame-gap-us = <12>;
+		phy-handle = <&rtl8221b>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		zte,miniolt-enable;
+		zte,fttr-i2c = <&fttr_i2c>;
+		ux3326-reset-gpios = <&zx279201 6 GPIO_ACTIVE_LOW>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			/* XMAC0: CPU-facing 10GBASE-R conduit to SoC XMAC0 (eth0). */
+			port@0 {
+				reg = <0>;
+				phy-mode = "10gbase-r";
+				fixed-link {
+					speed = <10000>;
+					full-duplex;
+				};
+			};
+
+			/* XMAC2: downstream FTTR mini-OLT channel (enable via zte-fttrd). */
+			port@2 {
+				reg = <2>;
+				phy-mode = "10gbase-r";
+				status = "disabled";
+			};
+
+			/* XMAC3: 2.5G RTL8226B/RTL8221B user port (lan1, 0x0703 TPID). */
+			zx201_lan: port@3 {
+				reg = <3>;
+				label = "lan1";
+				phy-mode = "2500base-x";
+				phy-handle = <&rtl8221b>;
+			};
+		};
+	};
+};
+
 &mdio0 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&mdio0_pins>;
@@ -225,9 +302,24 @@
 	status = "disabled";
 };
 
+/*
+ * 2.5G lan1 (RTL8226B @ MDIO0 PHY1) hangs off ZX279201 XMAC3/SerDes3;
+ * SoC XMAC0/XPCS0/uni_serdes runs 10GBASE-R with hardware 0x0703 tagging
+ * (UNI57) to companion XMAC0. Do NOT set zte,woe-ext-desc-32b so MT7916
+ * keeps 16B WOE (patch 428) cleanly alongside UNI57 (patch 431).
+ */
 &nppt {
-	label = "lan1";
-	phy-handle = <&rtl8221b>;
+	label = "eth0";
+	zte,companion-port;
+	zte,companion-lan = <&zx201_lan>;
+	zte,companion-miniolt;
+	zte,companion-fttr;
+	phy-mode = "10gbase-r";
+
+	fixed-link {
+		speed = <10000>;
+		full-duplex;
+	};
 };
 
 &direct_ge_ports {

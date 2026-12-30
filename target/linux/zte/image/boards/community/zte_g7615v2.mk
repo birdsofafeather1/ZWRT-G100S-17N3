@@ -26,8 +26,9 @@ define Device/zte_g7615v2
   DEVICE_COMPAT_VERSION := 1.0
   DEVICE_COMPAT_MESSAGE := 256 MiB SPI-NAND single-system UBI layout (16 MiB kernel @ 0x01700000 + 216 MiB ubi @ 0x02700000)
   KERNEL_SIZE := 15360k
-  # Pure FerroOS 6.1.5 Wi-Fi 6 + USB stack: strip unadapted FTTR mini-OLT and Wi-Fi 7 runtime.
-  DEVICE_PACKAGES := $(filter-out zte-fttrd zte-wifi7-runtime,$(ZTE_ONU_COMMON_PACKAGES)) \
+  # Pure FerroOS 6.1.5 Wi-Fi 6 + USB + ZX279201 FTTR mini-OLT stack (strip Wi-Fi 7 runtime only).
+  DEVICE_PACKAGES := $(filter-out zte-wifi7-runtime,$(ZTE_ONU_COMMON_PACKAGES)) \
+	kmod-zte-zx279201 \
 	kmod-i2c-gpio \
 	kmod-usb-ledtrig-usbport \
 	kmod-mt7915e \

@@ -723,9 +723,9 @@ pub const BOARD_G7615V2: BoardProfile = BoardProfile {
         fttr_i2c_bus: Some(1),
         fttr_bosa_chip: Some("UX3326"),
         fttr_i2c_addr: Some(0x60),
-        fttr_cal_file: None,
-        companion_chip: None,
-        companion_spi_bus: None,
+        fttr_cal_file: Some("/bob_ux3326.bin"),
+        companion_chip: Some("ZX279201"),
+        companion_spi_bus: Some("ssp0.0"),
     },
     wifi: WifiSpec {
         chipset: "MT7916",

@@ -30,16 +30,6 @@ if [ -f /etc/crontabs/root ] && grep -q 'zte-ota check --background' /etc/cronta
 	sed -i '/zte-ota check --background/d' /etc/crontabs/root 2>/dev/null || true
 fi
 
-# Disable unused Mini-OLT / FTTR controller leftovers (downstream mini-OLT is unadapted on G7615V2).
-[ -x /etc/init.d/zwrt-olt ] && /etc/init.d/zwrt-olt disable 2>/dev/null
-rm -f \
-	/usr/sbin/zwrt-olt \
-	/etc/init.d/zwrt-olt \
-	/etc/rc.d/S*zwrt-olt \
-	/etc/rc.d/K*zwrt-olt \
-	/etc/config/zwrt-olt \
-	2>/dev/null || true
-
 if [ "$_migrate" = 1 ]; then
 	uci -q set firewall.@defaults[0].flow_offloading='1'
 	uci -q set firewall.@defaults[0].flow_offloading_hw='1'
@@ -98,10 +88,8 @@ for f in /etc/apk/repositories.d/*.list; do
 	[ -f "$f" ] && sed -i 's|https\?://downloads\.openwrt\.org/|https://mirrors.ustc.edu.cn/openwrt/|g' "$f"
 done
 
-# Configure Mesh defaults for Wi-Fi 6 DBDC (no FTTR / no MLO on MT7916).
+# Configure Mesh defaults for Wi-Fi 6 DBDC (ZX279201 FTTR enabled, no MLO on MT7916).
 if [ -f /etc/config/zmesh ] && [ "$_migrate" = 1 ]; then
-	uci -q set zmesh.global.fttr_auto_enroll='0'
-	uci -q set zmesh.global.fttr_cascade='0'
 	uci -q set zmesh.global.mlo_enable='0'
 	uci -q commit zmesh
 	chmod 600 /etc/config/zmesh 2>/dev/null

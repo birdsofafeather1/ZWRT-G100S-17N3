@@ -1456,12 +1456,10 @@ impl BoardCapabilities {
             usb_wan_d22: SupportLevel::Unsupported,
             usb_wan_d22_status: UsbWanOffload::Unknown.as_str().to_string(),
             usb_wan_d22_reason: "smac0_free_probe_pending".to_string(),
-            fttr_uni56: SupportLevel::Unsupported,
+            fttr_uni56: SupportLevel::Experimental,
             fttr_vlan_aware_tx: false,
             fttr_live_onu_verified: false,
-            fttr_matrix: FttrCapabilityMatrix::for_board(FttrBoardId::Unknown(
-                "zte,g7615v2".to_string(),
-            )),
+            fttr_matrix: FttrCapabilityMatrix::for_board(FttrBoardId::G7615v2),
             olt_ownership: None,
             nand_read_only_guard: false,
             arch: "aarch64",
@@ -1469,8 +1467,8 @@ impl BoardCapabilities {
             has_pon: true,
             pon_modes: PON_MODES_10G_ASYM,
             pon_supports_gpon: true,
-            has_fttr: false,
-            fttr_backend: "none",
+            has_fttr: true,
+            fttr_backend: "zx279201",
             has_wifi: true,
             pon_netdev: "pon",
             pon_ifname: "pon",
@@ -4297,7 +4295,8 @@ mod tests {
         assert!(caps.wifi_woe_supported);
         assert!(!caps.wifi_mlo_supported);
         assert!(caps.has_usb);
-        assert!(!caps.has_fttr);
+        assert!(caps.has_fttr);
+        assert_eq!(caps.fttr_backend, "zx279201");
         assert!(caps.panel_led_supported);
         assert_eq!(caps.capability_rev_u16(), 77);
 
