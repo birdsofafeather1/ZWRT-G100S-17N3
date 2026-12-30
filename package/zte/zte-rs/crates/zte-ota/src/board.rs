@@ -406,6 +406,9 @@ pub fn normalize_board(raw: &str) -> String {
             "zte,f7015tv3".to_string()
         }
         "zte_f7715tv3" => "zte,f7715tv3".to_string(),
+        "zte,g7615v2" | "zte_g7615v2" | "zte,zxhn-g7615v2" | "zte_zxhn-g7615v2" => {
+            "zte,g7615v2".to_string()
+        }
         // Preserve Syzygy brick-prevention guard: NEVER normalize zte,g7615-cmcc or zte,hx5-fm1pro.
         "zte,g7615" | "zte_g7615" | "zte,g7615-cu" | "zte_g7615-cu" | "zte,g7615-ct"
         | "zte_g7615-ct" => "zte,g7615".to_string(),
@@ -538,6 +541,7 @@ pub fn board_display_label(board: &str) -> &'static str {
         "zte,g7715v5" => "ZTE ZXHN G7715V5 (256M)",
         "zte,f7015tv3" => "ZTE ZXHN F7015TV3",
         "zte,f7715tv3" => "ZTE F7715TV3 (256M)",
+        "zte,g7615v2" => "ZTE ZXHN G7615V2 (256M)",
         "zte,g7615" => "ZTE ZXHN G7615 (ZX279132)",
         "zte,g7615a" => "ZTE ZXHN G7615A (ZX279132)",
         "bananapi,bpi-r4" => "Banana Pi BPI-R4 (MT7988A)",
@@ -1325,6 +1329,28 @@ fn infer_compat_version_inner(
                 (
                     None,
                     format!("Unsupported G7715V5 UBI layout (ubi=0x{:08x})", u.size),
+                )
+            }
+        }
+        "zte,g7615v2" => {
+            let offsets_ok = match (koff, uoff) {
+                (Some(ko), Some(uo)) => ko == 0x0170_0000 && uo == 0x0270_0000,
+                _ => true,
+            };
+            if rescue.is_none()
+                && valid_g100_peb
+                && offsets_ok
+                && u.size == 0x0d80_0000
+                && u.size % u.erasesize == 0
+            {
+                (
+                    Some("1.0".to_string()),
+                    "256 MiB SPI-NAND / 216 MiB UBI layout (G7615V2 Unicom, compat 1.0)".to_string(),
+                )
+            } else {
+                (
+                    None,
+                    format!("Unsupported G7615V2 256M UBI layout (ubi=0x{:08x})", u.size),
                 )
             }
         }
@@ -2972,5 +2998,82 @@ mtd4: 0f5c0000 00020000 \"ubi_device\"\n";
 
             let _ = fs::remove_dir_all(&root);
         }
+    }
+
+    #[test]
+    fn detects_g7615v2_216m_ubi_compat_1_0_and_enforces_cross_board_guard() {
+        assert_eq!(normalize_board("zte,zxhn-g7615v2"), "zte,g7615v2");
+        assert_eq!(normalize_board("ZTE_G7615V2"), "zte,g7615v2");
+        assert_eq!(
+            board_display_label("zte,g7615v2"),
+            "ZTE ZXHN G7615V2 (256M)"
+        );
+
+        let root = temp_root("g7615v2-216m");
+        fs::write(
+            root.join("proc/device-tree/compatible"),
+            b"zte,g7615v2\0zte,zxhn-g7615v2\0zte,zx279133\0",
+        )
+        .unwrap();
+        fs::write(
+            root.join("proc/mtd"),
+            "dev:    size   erasesize  name\n\
+             mtd0: 00300000 00020000 \"u-boot\"\n\
+             mtd1: 00200000 00020000 \"others\"\n\
+             mtd2: 00200000 00020000 \"parameter tags\"\n\
+             mtd3: 00200000 00020000 \"wlan\"\n\
+             mtd4: 00800000 00020000 \"usercfg\"\n\
+             mtd5: 00600000 00020000 \"preplugin\"\n\
+             mtd6: 01000000 00020000 \"kernel\"\n\
+             mtd7: 0d800000 00020000 \"ubi\"\n\
+             mtd8: 00100000 00020000 \"bbt_reserved\"\n",
+        )
+        .unwrap();
+        for (dev, off) in [("mtd6", "0x1700000\n"), ("mtd7", "0x2700000\n")] {
+            fs::create_dir_all(root.join(format!("sys/class/mtd/{dev}"))).unwrap();
+            fs::write(root.join(format!("sys/class/mtd/{dev}/offset")), off).unwrap();
+        }
+
+        let dev = detect_device(Some(&root));
+        assert_eq!(dev.board, "zte,g7615v2");
+        assert_eq!(dev.board_label, "ZTE ZXHN G7615V2 (256M)");
+        assert_eq!(dev.compat_version.as_deref(), Some("1.0"));
+        assert_eq!(dev.flash_topology, FlashTopology::SingleUbiNoRescue);
+        assert!(dev.layout_description.contains("216 MiB UBI"));
+
+        let inv = validate_compat_invariant(
+            &dev,
+            "zte,g7615v2",
+            "1.0",
+            "ferroos-6.1.5-zte_g7615v2-squashfs-sysupgrade.bin",
+        )
+        .expect("matching G7615V2 sysupgrade must pass");
+        assert_eq!(inv.board, "zte,g7615v2");
+        assert_eq!(inv.compat_version, "1.0");
+        assert!(!inv.supports_automatic_slot_rollback);
+
+        assert!(validate_compat_invariant(
+            &dev,
+            "zte,g7615",
+            "1.0",
+            "ferroos-6.1.5-zte_g7615v2-squashfs-sysupgrade.bin"
+        )
+        .is_err());
+        assert!(validate_compat_invariant(
+            &dev,
+            "zte,g7615v2",
+            "2.0",
+            "ferroos-6.1.5-zte_g7615v2-squashfs-sysupgrade.bin"
+        )
+        .is_err());
+        assert!(validate_compat_invariant(
+            &dev,
+            "zte,g7615v2",
+            "1.0",
+            "ferroos-6.1.5-zte_g7615v2-initramfs-kernel.itb"
+        )
+        .is_err());
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

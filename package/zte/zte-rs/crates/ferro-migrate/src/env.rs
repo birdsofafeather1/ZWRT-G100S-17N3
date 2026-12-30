@@ -29,6 +29,8 @@ pub const ZX279132_BOARDS: &[&str] = &[
     "zte,zxhn-g7615a",
 ];
 
+pub const G7615V2_BOARDS: &[&str] = &["zte,g7615v2", "zte,zxhn-g7615v2"];
+
 pub const G7715V5_BOARDS: &[&str] = &[
     "zte,g7715v5",
     "zte,zxhn-g7715v5",
@@ -232,6 +234,16 @@ impl Env {
             .any(|c| ZX279132_BOARDS.contains(&c.as_str()))
     }
 
+    pub fn is_g7615v2(&self) -> bool {
+        let board = self.board_name();
+        if G7615V2_BOARDS.contains(&board.as_str()) {
+            return true;
+        }
+        self.dt_compatibles()
+            .iter()
+            .any(|c| G7615V2_BOARDS.contains(&c.as_str()))
+    }
+
     pub fn is_g7715v5(&self) -> bool {
         let board = self.board_name();
         if G7715V5_BOARDS.contains(&board.as_str()) {
@@ -255,6 +267,7 @@ impl Env {
     /// True on any supported FerroOS ZTE ONU board (G100 ZX279133 family, G7715V5, F7015TV3, or G7615/G7615A ZX279132).
     pub fn is_ferro_onu_board(&self) -> bool {
         self.is_g100_board()
+            || self.is_g7615v2()
             || self.is_g7715v5()
             || self.is_f7015tv3_board()
             || self.is_zx279132_board()

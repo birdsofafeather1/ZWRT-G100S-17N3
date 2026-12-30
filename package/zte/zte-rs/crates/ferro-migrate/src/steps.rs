@@ -363,7 +363,7 @@ pub fn step_s04_system_base_defaults(env: &Env, is_upgrade: bool) -> Result<(), 
         let np_path = env.path("/etc/config/luci_netports");
         let empty_or_missing = fs::metadata(&np_path).map(|m| m.len() == 0).unwrap_or(true);
         if empty_or_missing {
-            let tpl = if env.is_g7715v5() {
+            let tpl = if env.is_g7715v5() || env.is_g7615v2() {
                 LUCI_NETPORTS_4PORT_TEMPLATE
             } else {
                 LUCI_NETPORTS_TEMPLATE

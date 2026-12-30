@@ -558,6 +558,11 @@ impl BoardCapabilities {
                     matched_board = true;
                     break;
                 }
+                "zte,g7615v2" | "zte,zxhn-g7615v2" => {
+                    base = Self::g7615v2();
+                    matched_board = true;
+                    break;
+                }
                 // Preserve Syzygy brick-prevention guard: NEVER map zte,g7615-cmcc or zte,hx5-fm1pro.
                 "zte,g7615" | "zte,g7615-cu" | "zte,g7615-ct" => {
                     base = Self::g7615_132();
@@ -1421,6 +1426,75 @@ impl BoardCapabilities {
         }
     }
 
+    pub fn g7615v2() -> Self {
+        Self {
+            board_id: "g7615v2".to_string(),
+            compatible: "zte,g7615v2".to_string(),
+            model: "ZTE ZXHN G7615V2".to_string(),
+            board_vid: Some(77),
+            soc_family: "zx279133",
+            soc_model: "ZX279133",
+            target: "zte/zx279133",
+            cpu_cores: 2,
+            compat_version: "1.0".to_string(),
+            flash_topology: FlashTopology::SingleUbiNoRescue,
+            supports_automatic_slot_rollback: false,
+            kernel_partition_bytes: KERNEL_PARTITION_BYTES,
+            fit_hard_limit_bytes: FIT_HARD_LIMIT_BYTES,
+            board_maturity: SupportLevel::Experimental,
+            ram_mib: 512,
+            flash_mib: 256,
+            ubi_mib: 216,
+            non_cma_ram_mib: 440.0,
+            tcf_pool_mib: 0,
+            cpu_opp_max_mhz: 1200,
+            hw_rate_slots_max: MAX_HW_RATE_SLOTS,
+            slot_33_policy: "reject_default",
+            npu_backend: "zx279133",
+            pe_free_for_wired_offload: 0,
+            crypto_backend: "bttl_sec",
+            usb_wan_d22: SupportLevel::Unsupported,
+            usb_wan_d22_status: UsbWanOffload::Unknown.as_str().to_string(),
+            usb_wan_d22_reason: "smac0_free_probe_pending".to_string(),
+            fttr_uni56: SupportLevel::Unsupported,
+            fttr_vlan_aware_tx: false,
+            fttr_live_onu_verified: false,
+            fttr_matrix: FttrCapabilityMatrix::for_board(FttrBoardId::Unknown(
+                "zte,g7615v2".to_string(),
+            )),
+            olt_ownership: None,
+            nand_read_only_guard: false,
+            arch: "aarch64",
+            aes_ni: false,
+            has_pon: true,
+            pon_modes: PON_MODES_10G_ASYM,
+            pon_supports_gpon: true,
+            has_fttr: false,
+            fttr_backend: "none",
+            has_wifi: true,
+            pon_netdev: "pon",
+            pon_ifname: "pon",
+            has_sfp_combo: false,
+            has_usb: true,
+            has_fxs: false,
+            panel_led_supported: true,
+            wifi_driver: "mt7915e",
+            wifi_offload: "zte_woe",
+            wifi_chipset: "MT7916",
+            wifi_standard: "Wi-Fi 6 AX3000 DBDC",
+            wifi_wfo_supported: false,
+            wifi_mlo_supported: false,
+            wifi_woe_supported: true,
+            wifi_woe_ext_desc_32b: false,
+            wifi_mru_supported: false,
+            eth_2p5g_ports: 1,
+            eth_1g_ports: 3,
+            lan_ifnames: LAN_PORTS_QUAD,
+            ports: ports_from_hal(zte_hal::boards::BOARD_G7615V2.ports),
+            discovered_nics: Vec::new(),
+        }
+    }
+
     pub fn g7715v5() -> Self {
         Self {
             board_id: "g7715v5".to_string(),
@@ -2231,6 +2305,7 @@ impl BoardCapabilities {
             "g100p-17n6" => 11,
             "g7615" => 57,
             "g7615a" => 139,
+            "g7615v2" => 77,
             "g7715v5" => 115,
             "f7015tv3" => 21,
             "bpi-r4" => 40,
@@ -4169,6 +4244,64 @@ mod tests {
             assert_eq!(caps.flash_topology, FlashTopology::Unsupported);
             let _ = fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn g7615v2_board_capabilities_and_mt7916_woe_216m_ubi_detection() {
+        let dir = std::env::temp_dir().join(format!("fa4_snap_g7615v2_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("proc/device-tree/soc/ethernet@19000000/ge-ports/port@1"))
+            .unwrap();
+        fs::create_dir_all(dir.join("proc/device-tree/soc/ethernet@19000000/ge-ports/port@2"))
+            .unwrap();
+        fs::create_dir_all(dir.join("proc/device-tree/soc/ethernet@19000000/ge-ports/port@3"))
+            .unwrap();
+        fs::create_dir_all(dir.join("proc/device-tree/memory@80000000")).unwrap();
+        fs::create_dir_all(dir.join("proc/device-tree/reserved-memory/buffer@93000000")).unwrap();
+        fs::write(
+            dir.join("proc/device-tree/compatible"),
+            b"zte,g7615v2\0zte,zxhn-g7615v2\0zte,zx279133\0",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("proc/mtd"),
+            "dev:    size   erasesize  name\n\
+             mtd0: 00300000 00020000 \"u-boot\"\n\
+             mtd1: 00200000 00020000 \"others\"\n\
+             mtd2: 00200000 00020000 \"parameter tags\"\n\
+             mtd3: 00200000 00020000 \"wlan\"\n\
+             mtd4: 00800000 00020000 \"usercfg\"\n\
+             mtd5: 00600000 00020000 \"preplugin\"\n\
+             mtd6: 01000000 00020000 \"kernel\"\n\
+             mtd7: 0d800000 00020000 \"ubi\"\n\
+             mtd8: 00100000 00020000 \"bbt_reserved\"\n",
+        )
+        .unwrap();
+        for (dev, off) in [("mtd6", "0x1700000\n"), ("mtd7", "0x2700000\n")] {
+            fs::create_dir_all(dir.join(format!("sys/class/mtd/{dev}"))).unwrap();
+            fs::write(dir.join(format!("sys/class/mtd/{dev}/offset")), off).unwrap();
+        }
+
+        let caps = BoardCapabilities::detect(Some(&dir));
+        assert_eq!(caps.board_id, "g7615v2");
+        assert_eq!(caps.compatible, "zte,g7615v2");
+        assert_eq!(caps.model, "ZTE ZXHN G7615V2");
+        assert_eq!(caps.board_vid, Some(77));
+        assert_eq!(caps.soc_family, "zx279133");
+        assert_eq!(caps.cpu_cores, 2);
+        assert_eq!(caps.flash_topology, FlashTopology::SingleUbiNoRescue);
+        assert_eq!(caps.ubi_mib, 216);
+        assert_eq!(caps.wifi_driver, "mt7915e");
+        assert_eq!(caps.wifi_offload, "zte_woe");
+        assert_eq!(caps.wifi_chipset, "MT7916");
+        assert!(caps.wifi_woe_supported);
+        assert!(!caps.wifi_mlo_supported);
+        assert!(caps.has_usb);
+        assert!(!caps.has_fttr);
+        assert!(caps.panel_led_supported);
+        assert_eq!(caps.capability_rev_u16(), 77);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

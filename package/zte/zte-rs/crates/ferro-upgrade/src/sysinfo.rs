@@ -280,6 +280,9 @@ pub fn normalize_board(raw: &str) -> String {
         | "zte,zx279133-g7715v5"
         | "zte_zx279133-g7715v5" => "zte,g7715v5".to_string(),
         "zte_f7715tv3" => "zte,f7715tv3".to_string(),
+        "zte,g7615v2" | "zte_g7615v2" | "zte,zxhn-g7615v2" | "zte_zxhn-g7615v2" => {
+            "zte,g7615v2".to_string()
+        }
         // Preserve Syzygy brick-prevention guard: never normalize zte,g7615-cmcc or zte,hx5-fm1pro.
         "zte,g7615" | "zte_g7615" | "zte,g7615-cu" | "zte_g7615-cu" | "zte,g7615-ct"
         | "zte_g7615-ct" => "zte,g7615".to_string(),
@@ -451,6 +454,25 @@ pub fn detect_hw_compat_version(sysroot: &Path) -> Option<String> {
         }
         "zte,g100p-17n3-256m" | "zte,g7715v5" => {
             if rescue.is_none() && valid_g100_peb && u.size >= min_256m && u.size % u.erasesize == 0
+            {
+                Some("1.0".to_string())
+            } else {
+                None
+            }
+        }
+        "zte,g7615v2" => {
+            let offsets_ok = match (
+                read_mtd_offset(sysroot, &k.dev),
+                read_mtd_offset(sysroot, &u.dev),
+            ) {
+                (Some(ko), Some(uo)) => ko == 0x0170_0000 && uo == 0x0270_0000,
+                _ => true,
+            };
+            if rescue.is_none()
+                && valid_g100_peb
+                && offsets_ok
+                && u.size == 0x0d80_0000
+                && u.size % u.erasesize == 0
             {
                 Some("1.0".to_string())
             } else {
@@ -742,7 +764,37 @@ mod tests {
         assert_ne!(normalize_board("zte,g7615-cmcc"), "zte,g7615");
         assert_eq!(normalize_board("zte,g7615-cu"), "zte,g7615");
         assert_eq!(normalize_board("zte,g7615a"), "zte,g7615a");
+        assert_eq!(normalize_board("zte,zxhn-g7615v2"), "zte,g7615v2");
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn g7615v2_unicom_216m_ubi_compat_detection() {
+        let id = SEQ.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "ferro-upgrade-g7615v2-{}-{id}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("proc/device-tree")).unwrap();
+        fs::write(
+            root.join("proc/device-tree/compatible"),
+            b"zte,g7615v2\0zte,zxhn-g7615v2\0zte,zx279133\0",
+        )
+        .unwrap();
+        fs::write(
+            root.join("proc/mtd"),
+            "dev:    size   erasesize  name\n\
+             mtd6: 01000000 00020000 \"kernel\"\n\
+             mtd7: 0d800000 00020000 \"ubi\"\n",
+        )
+        .unwrap();
+        for (dev, off) in [("mtd6", "0x1700000\n"), ("mtd7", "0x2700000\n")] {
+            fs::create_dir_all(root.join(format!("sys/class/mtd/{dev}"))).unwrap();
+            fs::write(root.join(format!("sys/class/mtd/{dev}/offset")), off).unwrap();
+        }
+        assert_eq!(detect_hw_compat_version(&root).as_deref(), Some("1.0"));
         let _ = fs::remove_dir_all(&root);
     }
 }

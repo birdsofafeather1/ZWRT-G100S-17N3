@@ -22,12 +22,22 @@ define Device/zte_g7615v2
   DEVICE_VENDOR := ZTE
   DEVICE_MODEL := ZXHN G7615V2
   DEVICE_DTS := zx279133-zte-g7615v2
-  KERNEL_SIZE := 16384k
-  DEVICE_PACKAGES += \
+  DEVICE_DTS_CONFIG := config-1
+  DEVICE_COMPAT_VERSION := 1.0
+  DEVICE_COMPAT_MESSAGE := 256 MiB SPI-NAND single-system UBI layout (16 MiB kernel @ 0x01700000 + 216 MiB ubi @ 0x02700000)
+  KERNEL_SIZE := 15360k
+  # Pure FerroOS 6.1.5 Wi-Fi 6 + USB stack: strip unadapted FTTR mini-OLT and Wi-Fi 7 runtime.
+  DEVICE_PACKAGES := $(filter-out zte-fttrd zte-wifi7-runtime,$(ZTE_ONU_COMMON_PACKAGES)) \
+	kmod-i2c-gpio \
+	kmod-usb-ledtrig-usbport \
 	kmod-mt7915e \
 	kmod-mt7916-firmware \
 	wpad-openssl \
-	zte-wlan-caldata
+	iw iwinfo \
+	zte-wlan-caldata \
+	zte-roam-runtime \
+	uboot-envtools \
+	$(G100_BUILTIN_PACKAGES)
   SUPPORTED_DEVICES := zte,g7615v2 zte,zxhn-g7615v2
 endef
 TARGET_DEVICES += zte_g7615v2
