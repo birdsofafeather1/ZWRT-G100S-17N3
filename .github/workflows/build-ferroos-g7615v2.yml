@@ -7,12 +7,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ferroos-g7615v2-${{ github.ref }}
-  cancel-in-progress: true
+  group: ferroos-g7615v2-${{ github.ref }}-u22
+  cancel-in-progress: false
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 300
     env:
       PYTHONDONTWRITEBYTECODE: '1'
