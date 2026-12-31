@@ -4262,6 +4262,11 @@ mod tests {
         )
         .unwrap();
         fs::write(
+            dir.join("proc/device-tree/soc/ethernet@19000000/zte,companion-fttr"),
+            b"",
+        )
+        .unwrap();
+        fs::write(
             dir.join("proc/mtd"),
             "dev:    size   erasesize  name\n\
              mtd0: 00300000 00020000 \"u-boot\"\n\
