@@ -30,6 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           sh -n target/linux/zte/zx279133/base-files/etc/uci-defaults/95-g7615v2-defaults
+          python3 -m py_compile tools/g7615v2/verify_artifact.py
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
           sudo apt-get clean
           df -h .
@@ -139,6 +140,14 @@ jobs:
           fi
           make -j4 download
 
+      - name: Cache OpenWrt dl/ downloads
+        uses: actions/cache@v4
+        with:
+          path: dl
+          key: openwrt-g7615v2-dl-${{ hashFiles('configs/ferroos-g7615v2.defconfig', 'feeds.conf.default') }}
+          restore-keys: |
+            openwrt-g7615v2-dl-
+
       - name: Prepare APK signing key (secret or ephemeral)
         env:
           APK_SIGNING_KEY_PEM: ${{ secrets.APK_SIGNING_KEY_PEM }}
@@ -180,74 +189,43 @@ jobs:
             make -j1 V=s ZWRT_BUILD_ID="$BUILD_ID" BUILD_KEY_APK_SEC="$BUILD_KEY_APK_SEC"
           rm -f -- "$PWD/private-key.pem"
 
-      - name: Verify DTB partition table, metadata and collect artifacts
+      - name: Stage build outputs before verification
+        id: stage_out
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/g7615v2-out"
           BIN="bin/targets/zte/zx279133"
           mkdir -p "$OUT"
-
-          # Verify compiled G7615V2 Unicom DTB preserves 12-MTD factory partitions + 16M kernel + 216M UBI + 32M WOE.
-          LDIR="$(ls -d build_dir/target-aarch64_cortex-a53_musl/linux-zte_zx279133/linux-* | head -n 1)"
-          DTC="$LDIR/scripts/dtc/dtc"
-          "$DTC" -I dtb -O dts "$LDIR/arch/arm64/boot/dts/zte/zx279133-zte-g7615v2.dtb" 2>/dev/null > "$OUT/g7615v2-final.dts"
-          grep -q 'compatible = "zte,g7615v2", "zte,zxhn-g7615v2", "zte,zx279133";' "$OUT/g7615v2-final.dts"
-          grep -qE 'reg = <0x0+ 0x300000>;' "$OUT/g7615v2-final.dts"
-          grep -q 'reg = <0x300000 0x200000>;' "$OUT/g7615v2-final.dts"
-          grep -q 'reg = <0x500000 0x200000>;' "$OUT/g7615v2-final.dts"
-          grep -q 'reg = <0x700000 0x200000>;' "$OUT/g7615v2-final.dts"
-          grep -q 'reg = <0x900000 0x800000>;' "$OUT/g7615v2-final.dts"
-          grep -q 'reg = <0x1100000 0x600000>;' "$OUT/g7615v2-final.dts"
-          grep -q 'reg = <0x1700000 0x1000000>;' "$OUT/g7615v2-final.dts"
-          grep -q 'reg = <0x2700000 0xd800000>;' "$OUT/g7615v2-final.dts"
-          grep -q 'reg = <0xff00000 0x100000>;' "$OUT/g7615v2-final.dts"
-          grep -qE 'reg = <0x0+ 0x93000000 0x0+ 0x2000000>;' "$OUT/g7615v2-final.dts"
-          grep -q 'compatible = "zte,zx279201";' "$OUT/g7615v2-final.dts"
-          grep -q 'zte,split-write;' "$OUT/g7615v2-final.dts"
-          grep -q 'zte,companion-fttr;' "$OUT/g7615v2-final.dts"
-          ! grep -q 'zte,woe-ext-desc-32b;' "$OUT/g7615v2-final.dts"
-          # Verify p0-8/p0-9 belong solely to i2c1: pwm and regulator-cpu disabled, 1300/1400MHz OPPs disabled.
-          python3 - "$OUT/g7615v2-final.dts" <<'PY'
-          import re, sys
-          dts = open(sys.argv[1], "r", encoding="utf-8").read()
-          for node in (r"pwm@14f10000", r"regulator-cpu", r"opp-1300000000", r"opp-1400000000"):
-              m = re.search(rf"\b{node}\s*\{{(.*?)\n\s*\}};", dts, re.S)
-              assert m and 'status = "disabled";' in m.group(1), f"{node} must be disabled in G7615V2 DTB"
-          m_pins = re.search(r"\bpwm-pins\s*\{(.*?)\n\s*\};", dts, re.S)
-          assert m_pins and 'p0-8' not in m_pins.group(1) and 'p0-9' not in m_pins.group(1), "pwm-pins must not claim p0-8/p0-9"
-          m_cpu0 = re.search(r"\bcpu@0\s*\{(.*?)\n\s*\};", dts, re.S)
-          assert m_cpu0 and 'cpu-supply' not in m_cpu0.group(1), "cpu@0 must not retain cpu-supply"
-          print("Verified G7615V2 pwm/regulator-cpu/OPP/cpu-supply DTB guards.")
-          PY
-
           ls -la "$BIN"
           cp -a "$BIN"/*g7615v2* "$OUT/"
           [ -f "$BIN/profiles.json" ] && cp -a "$BIN/profiles.json" "$OUT/"
           cp -a public-key.pem "$OUT/"
-
+          LDIR="$(ls -d build_dir/target-aarch64_cortex-a53_musl/linux-zte_zx279133/linux-* | head -n 1)"
+          "$LDIR/scripts/dtc/dtc" -I dtb -O dts "$LDIR/arch/arm64/boot/dts/zte/zx279133-zte-g7615v2.dtb" 2>/dev/null > "$OUT/g7615v2-final.dts"
           SYSUP="$(ls "$OUT"/*g7615v2*squashfs-sysupgrade.bin | head -n 1)"
           ./staging_dir/host/bin/fwtool -i "$OUT/fwtool-meta.json" "$SYSUP"
           cat "$OUT/fwtool-meta.json"
-          python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); assert m.get("compat_version")=="1.0", m; assert "zte,g7615v2" in m.get("supported_devices",[]), m' "$OUT/fwtool-meta.json"
-
-          # Verify FIT kernel stays strictly below 15 MiB hard limit.
-          python3 - "$SYSUP" <<'PY'
-          import sys, tarfile
-          with tarfile.open(sys.argv[1], "r:*") as tf:
-              km = next(m for m in tf.getmembers() if m.name.endswith("/kernel"))
-              assert 0 < km.size <= 15 * 1024 * 1024, f"kernel FIT too large: {km.size}"
-              print(f"Verified FIT kernel size: {km.size} bytes (<= 15 MiB)")
-          PY
-
           (cd "$OUT" && sha256sum * > SHA256SUMS.txt)
           cat "$OUT/SHA256SUMS.txt"
+
+      - name: Verify DTB partition table, metadata and FIT kernel limit
+        id: verify_out
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/g7615v2-out"
+          SYSUP="$(ls "$OUT"/*g7615v2*squashfs-sysupgrade.bin | head -n 1)"
+          python3 tools/g7615v2/verify_artifact.py \
+            --dts "$OUT/g7615v2-final.dts" \
+            --meta "$OUT/fwtool-meta.json" \
+            --sysupgrade "$SYSUP"
 
       - name: Cleanup signing key
         if: always()
         run: |
           rm -f -- "$RUNNER_TEMP/g7615v2-signer/private-key.pem" "$PWD/private-key.pem"
 
-      - name: Upload G7615V2 FerroOS v6.1.5 firmware
+      - name: Upload G7615V2 FerroOS v6.1.5 firmware (verified)
+        if: steps.verify_out.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: ferroos-v6.1.5-g7615v2-unicom
@@ -255,3 +233,13 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+      - name: Upload unverified fallback artifact on verification failure
+        if: failure() && steps.stage_out.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ferroos-v6.1.5-g7615v2-unicom-unverified
+          path: ${{ runner.temp }}/g7615v2-out/
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 7
