@@ -213,9 +213,9 @@ jobs:
           for node in (r"pwm@14f10000", r"regulator-cpu", r"opp-1300000000", r"opp-1400000000"):
               m = re.search(rf"\b{node}\s*\{{(.*?)\n\s*\}};", dts, re.S)
               assert m and 'status = "disabled";' in m.group(1), f"{node} must be disabled in G7615V2 DTB"
-          m_pins = re.search(r"\bpwm-pins\s*\{{(.*?)\n\s*\}};", dts, re.S)
+          m_pins = re.search(r"\bpwm-pins\s*\{(.*?)\n\s*\};", dts, re.S)
           assert m_pins and 'p0-8' not in m_pins.group(1) and 'p0-9' not in m_pins.group(1), "pwm-pins must not claim p0-8/p0-9"
-          m_cpu0 = re.search(r"\bcpu@0\s*\{{(.*?)\n\s*\}};", dts, re.S)
+          m_cpu0 = re.search(r"\bcpu@0\s*\{(.*?)\n\s*\};", dts, re.S)
           assert m_cpu0 and 'cpu-supply' not in m_cpu0.group(1), "cpu@0 must not retain cpu-supply"
           print("Verified G7615V2 pwm/regulator-cpu/OPP/cpu-supply DTB guards.")
           PY
