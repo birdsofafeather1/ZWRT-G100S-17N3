@@ -128,7 +128,9 @@ jobs:
             PACKAGE_zmeshd \
             PACKAGE_zmeshd-ir \
             PACKAGE_zmesh-ctl \
-            PACKAGE_zmesh-agent; do
+            PACKAGE_zmesh-agent \
+            PACKAGE_shadow-chpasswd \
+            PACKAGE_shadow-passwd; do
             grep -Fxq "CONFIG_${opt}=y" .config || { echo "::error::Missing CONFIG_${opt}"; exit 1; }
           done
           if grep -Eq '^CONFIG_(PACKAGE_kmod-tun|PACKAGE_kmod-mt7996e|PACKAGE_kmod-ath12k|PACKAGE_zte-miniolt|PACKAGE_zte-wifi7-runtime|PACKAGE_luci)=[ym]$' .config; then
@@ -204,6 +206,19 @@ jobs:
           grep -q 'zte,split-write;' "$OUT/g7615v2-final.dts"
           grep -q 'zte,companion-fttr;' "$OUT/g7615v2-final.dts"
           ! grep -q 'zte,woe-ext-desc-32b;' "$OUT/g7615v2-final.dts"
+          # Verify p0-8/p0-9 belong solely to i2c1: pwm and regulator-cpu disabled, 1300/1400MHz OPPs disabled.
+          python3 - "$OUT/g7615v2-final.dts" <<'PY'
+          import re, sys
+          dts = open(sys.argv[1], "r", encoding="utf-8").read()
+          for node in (r"pwm@14f10000", r"regulator-cpu", r"opp-1300000000", r"opp-1400000000"):
+              m = re.search(rf"\b{node}\s*\{{(.*?)\n\s*\}};", dts, re.S)
+              assert m and 'status = "disabled";' in m.group(1), f"{node} must be disabled in G7615V2 DTB"
+          m_pins = re.search(r"\bpwm-pins\s*\{{(.*?)\n\s*\}};", dts, re.S)
+          assert m_pins and 'p0-8' not in m_pins.group(1) and 'p0-9' not in m_pins.group(1), "pwm-pins must not claim p0-8/p0-9"
+          m_cpu0 = re.search(r"\bcpu@0\s*\{{(.*?)\n\s*\}};", dts, re.S)
+          assert m_cpu0 and 'cpu-supply' not in m_cpu0.group(1), "cpu@0 must not retain cpu-supply"
+          print("Verified G7615V2 pwm/regulator-cpu/OPP/cpu-supply DTB guards.")
+          PY
 
           ls -la "$BIN"
           cp -a "$BIN"/*g7615v2* "$OUT/"

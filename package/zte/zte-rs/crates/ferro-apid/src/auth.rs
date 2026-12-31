@@ -608,12 +608,30 @@ fn is_busybox_binary(path: &Path) -> bool {
 
 /// Update the live Linux `/etc/shadow` password safely over stdin pipes (never argv, never logged).
 ///
-/// Order of preference (verified on OpenWrt/FerroOS G100S/G100P with `shadow-utils`):
+/// Order of preference (verified on OpenWrt/FerroOS G100S/G100P/G7615V2):
 /// 1. `/usr/sbin/chpasswd -c SHA512` (bypasses `login.defs` interactive obscure checks so valid
 ///    4-char passwords succeed, writes `$6$` SHA-512 hash compatible with musl `crypt_r` & Dropbear);
 /// 2. `/usr/sbin/chpasswd` (fallback for BusyBox `chpasswd` without `-c`);
-/// 3. `/usr/bin/passwd -s <username>` (`shadow-utils --stdin`, single line on stdin, no `/dev/tty`);
-/// 4. BusyBox `/usr/bin/passwd <username>` (ONLY if `/usr/bin/passwd` resolves to `busybox`, 2 lines).
+/// 3. `/usr/bin/passwd` (`shadow-utils` `-s <username>` or BusyBox 2-line stdin);
+/// 4. `/bin/passwd` (OpenWrt BusyBox default path when `shadow-*` is not installed).
+const PASSWD_BINARY_CANDIDATES: &[&str] = &["/usr/bin/passwd", "/bin/passwd"];
+
+fn try_passwd_binary(path: &Path, username: &str, new_password: &str) -> Result<(), String> {
+    let bin = path.to_string_lossy();
+    if is_busybox_binary(path) {
+        let mut two_lines = Vec::with_capacity(new_password.len() * 2 + 2);
+        two_lines.extend_from_slice(new_password.as_bytes());
+        two_lines.push(b'\n');
+        two_lines.extend_from_slice(new_password.as_bytes());
+        two_lines.push(b'\n');
+        return run_stdin_password_cmd(&bin, &[username], two_lines);
+    }
+    let mut one_line = Vec::with_capacity(new_password.len() + 1);
+    one_line.extend_from_slice(new_password.as_bytes());
+    one_line.push(b'\n');
+    run_stdin_password_cmd(&bin, &["-s", username], one_line)
+}
+
 fn set_system_shadow_password(username: &str, new_password: &str) -> Result<(), String> {
     validate_system_username(username)?;
     let mut last_err = "no supported password utility found".to_string();
@@ -635,26 +653,14 @@ fn set_system_shadow_password(username: &str, new_password: &str) -> Result<(), 
         }
     }
 
-    let passwd = Path::new("/usr/bin/passwd");
-    if passwd.exists() {
-        if is_busybox_binary(passwd) {
-            let mut two_lines = Vec::with_capacity(new_password.len() * 2 + 2);
-            two_lines.extend_from_slice(new_password.as_bytes());
-            two_lines.push(b'\n');
-            two_lines.extend_from_slice(new_password.as_bytes());
-            two_lines.push(b'\n');
-            match run_stdin_password_cmd("/usr/bin/passwd", &[username], two_lines) {
-                Ok(()) => return Ok(()),
-                Err(e) => last_err = e,
-            }
-        } else {
-            let mut one_line = Vec::with_capacity(new_password.len() + 1);
-            one_line.extend_from_slice(new_password.as_bytes());
-            one_line.push(b'\n');
-            match run_stdin_password_cmd("/usr/bin/passwd", &["-s", username], one_line) {
-                Ok(()) => return Ok(()),
-                Err(e) => last_err = e,
-            }
+    for &candidate in PASSWD_BINARY_CANDIDATES {
+        let passwd = Path::new(candidate);
+        if !passwd.exists() {
+            continue;
+        }
+        match try_passwd_binary(passwd, username, new_password) {
+            Ok(()) => return Ok(()),
+            Err(e) => last_err = e,
         }
     }
 
@@ -1195,5 +1201,15 @@ mod tests {
         assert!(auth
             .login_with_ip("root", "Secret#9", "192.168.10.2", 1034)
             .is_ok());
+    }
+
+    #[test]
+    fn passwd_candidates_include_usr_bin_and_busybox_bin_passwd() {
+        assert_eq!(
+            PASSWD_BINARY_CANDIDATES,
+            &["/usr/bin/passwd", "/bin/passwd"][..]
+        );
+        assert_eq!(PASSWD_BINARY_CANDIDATES.first().copied(), Some("/usr/bin/passwd"));
+        assert!(PASSWD_BINARY_CANDIDATES.contains(&"/bin/passwd"));
     }
 }

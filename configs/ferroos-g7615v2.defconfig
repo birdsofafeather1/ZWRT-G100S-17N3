@@ -4,7 +4,8 @@
 #   - SoC:      ZTE ZX279133 (Dual-core ARM Cortex-A53 @ 1200 MHz safe ceiling, 512 MiB RAM)
 #   - Flash:    256 MiB SPI-NAND (16 MiB kernel @ 0x01700000 + 216 MiB shared UBI @ 0x02700000)
 #               Preserves u-boot/others/parameter tags/wlan/usercfg/preplugin + top 1 MiB BBT RO.
-#   - Wi-Fi:    MediaTek MT7916 Wi-Fi 6 AX3000 DBDC (`kmod-mt7915e` + `kmod-mt7916-firmware` + 32 MiB WOE)
+#   - Wi-Fi:    MediaTek MT7916 Wi-Fi 6 AX3000 DBDC (`kmod-mt7915e` + `kmod-mt7916-firmware`)
+#               Note: upstream FerroOS v6.1.5 `package/kernel/mt76/woe` patches `mt7996e` only.
 #   - Ports:    1x XG-PON + 1x 2.5GbE (RTL8226B/RTL8221B via ZX279201) + 3x 1GbE + 2x USB + FTTR mini-OLT (UX3326)
 #   - UI/Stack: Pure FerroOS (`zte-core` [incl. `zte-ota`, `ferro-apid`, `ferro-migrate`], `ferro-web`,
 #               `ferro-ipsec-gw`, `zte-pon-*`, `zte-fttrd`, `zte-sqm-runtime`, `zte-roam-runtime`, `zmesh*`)
@@ -43,7 +44,7 @@ CONFIG_KERNEL_ZRAM_DEF_COMP_LZ4=y
 # CONFIG_KERNEL_ZRAM_DEF_COMP_LZORLE is not set
 # CONFIG_KERNEL_ZRAM_DEF_COMP_ZSTD is not set
 
-# --- Wi-Fi 6 MT7916 DBDC + 32 MiB WOE (Zero MT7996 / Wi-Fi 7 / ath12k) ---
+# --- Wi-Fi 6 MT7916 DBDC (Zero MT7996 / Wi-Fi 7 / ath12k; mt76/woe targets mt7996e only) ---
 CONFIG_PACKAGE_kmod-mt76=y
 CONFIG_PACKAGE_kmod-mt7915e=y
 CONFIG_PACKAGE_kmod-mt7916-firmware=y
@@ -166,6 +167,10 @@ CONFIG_PACKAGE_miniupnpd-nftables=y
 CONFIG_PACKAGE_ntfs3-mount=y
 CONFIG_PACKAGE_parted=y
 CONFIG_PACKAGE_script-utils=y
+CONFIG_PACKAGE_shadow-chpasswd=y
+CONFIG_PACKAGE_shadow-common=y
+CONFIG_PACKAGE_shadow-passwd=y
+CONFIG_PACKAGE_shadow-utils=y
 CONFIG_PACKAGE_smartd=y
 CONFIG_PACKAGE_smartmontools=y
 CONFIG_PACKAGE_smartmontools-drivedb=y

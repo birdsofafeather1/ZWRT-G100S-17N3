@@ -50,8 +50,10 @@
  *  - USB:      Dual xHCI (&usb2 @ 0x15008000 and &usb3 @ 0x15010000)
  *  - Wi-Fi:    MediaTek MT7916 Wi-Fi 6 DBDC (4 KiB 0x7916 caldata in "wlan"
  *              extracted read-only by zte-wlan-caldata for mt76; dual PCIe0/1
- *              HIFs & 32 MiB WOE offload window @ 0x93000000 enabled; do NOT
- *              set zte,woe-ext-desc-32b so MT7916 keeps 16B WOE with UNI57).
+ *              HIFs enabled. Note: upstream FerroOS v6.1.5 package/kernel/mt76/woe
+ *              only patches mt7996e, so mt7915e runs standard mac80211 here
+ *              while keeping the 32 MiB woe_ddr_reserved window @ 0x93000000;
+ *              do NOT set zte,woe-ext-desc-32b).
  *  - Unadapted subsystems:
  *              * VoIP POTS (tdm.ko / voip_codec.ko / dsp_dev.ko): no open-source
  *                drivers in ZWRT; omitted without placeholder bindings.
@@ -75,6 +77,22 @@
 		led-failsafe = &led_power;
 		led-running = &led_power;
 		led-upgrade = &led_power;
+	};
+
+	cpus {
+		/*
+		 * G7615V2 wires p0-8/p0-9 to optical &i2c1 (UX3326 FTTR BOSA) rather
+		 * than PWM1, matching G100S-17N3. Drop cpu-supply and keep
+		 * operating-points-v2 for clock-only 500..1200 MHz scaling via
+		 * cpufreq-dt (1300/1400 MHz OPPs disabled below).
+		 */
+		cpu@0 {
+			/delete-property/ cpu-supply;
+		};
+
+		cpu@1 {
+			/delete-property/ cpu-supply;
+		};
 	};
 
 	leds {
@@ -203,6 +221,35 @@
 
 &usb2 {
 	status = "okay";
+};
+
+/*
+ * G7615V2 uses p0-8/p0-9 for hardware &i2c1 (UX3326 FTTR BOSA), which
+ * collides with the inherited &pwm / &pwm_pins node in zx279133.dtsi and
+ * otherwise leaves regulator-cpu stuck in deferred probe (disabling cpufreq).
+ * Cap CPU OPPs at 1200 MHz and disable &cpu_regulator / &pwm so p0-8/p0-9
+ * belong exclusively to &i2c1 (matching zx279133-zte-g100s-17n3.dts).
+ */
+&cpu_opp_table {
+	opp-1300000000 {
+		status = "disabled";
+	};
+
+	opp-1400000000 {
+		status = "disabled";
+	};
+};
+
+&cpu_regulator {
+	status = "disabled";
+};
+
+&pwm {
+	status = "disabled";
+};
+
+&pwm_pins {
+	pins = "p0-13";
 };
 
 /*
