@@ -443,6 +443,14 @@ function buildPorts(ctx, ov, fttr) {
 
 /* ── Modals ── */
 
+function woeEngineLabel(ctx, ov) {
+  const caps = ctx?.board?.capabilities || ov?.capabilities || {};
+  const std = String(caps.wifi_standard || '');
+  if (std.includes('Wi-Fi 7') || caps.wifi_mlo_supported === true) return 'WOE Wi-Fi 7';
+  if (std.includes('Wi-Fi 6') || /mt791[56]/i.test(String(caps.wifi_chipset || ''))) return 'WOE Wi-Fi 6';
+  return 'WOE Wi-Fi';
+}
+
 function openHealthAuditModal(ctx, ov, clients, verdict) {
   const m = extractSys(ov), home = m.home, pon = home.pon || {}, wan = home.wan || {}, wf = deriveWifiStatus(ov);
   const pi = ponInfo(pon), diag = diagnosePonStage(pon, pi), link = overviewLink(home, verdict);
@@ -482,10 +490,11 @@ function openHealthAuditModal(ctx, ov, clients, verdict) {
     push('NPU 转发硬解率', 0, 20, 'danger', '未命中', `${m.hwR.text} · 活跃连接 ${m.ctTot} 条`, 'lab/hwdiag');
   }
 
+  const woeName = woeEngineLabel(ctx, ov);
   if (m.woe.active) {
-    push('WOE Wi-Fi 7 引擎', m.woe.errors === 0 ? 15 : 7, 15, m.woe.errors === 0 ? 'ok' : 'warn', m.woe.errors === 0 ? '零错误' : `${m.woe.errors} 错`, `${m.woe.stas} STA 硬件无线加速`, 'lab/hwdiag');
+    push(`${woeName} 引擎`, m.woe.errors === 0 ? 15 : 7, 15, m.woe.errors === 0 ? 'ok' : 'warn', m.woe.errors === 0 ? '零错误' : `${m.woe.errors} 错`, `${m.woe.stas} STA 硬件无线加速`, 'lab/hwdiag');
   } else {
-    push('WOE Wi-Fi 7 引擎', 11, 15, 'muted', '待激活', '当前无线经 CPU 或无无线流量', 'lab/hwdiag');
+    push(`${woeName} 引擎`, 11, 15, 'muted', '待激活', '当前无线经 CPU 或无无线流量', 'lab/hwdiag');
   }
 
   if (m.sec.present && m.sec.hwErrors > 0) {
@@ -1174,14 +1183,14 @@ function createSiliconCtrl(ctx, getOv, expanded = false) {
   const mem = tile('memory', '可用内存', ['blue', 'mint', 'ice'], 'system/logs', '日志与进程');
   const npu = tile('npu', '硬件转发', ['mint'], 'traffic/qos', '流控与加速');
   const chip = (title, route, iconKey, accentVar) => {
-    const led = el('i'), value = el('span');
+    const led = el('i'), titleEl = el('b', null, title), value = el('span');
     const ic = iconKey ? renderBespokeSvg(iconKey, { width: 16, className: 'engine-chip-ic', style: { '--fo-accent': accentVar } }) : null;
-    const node = btn('engine-chip', [led, ic, el('b', null, title), value], () => ctx.store.navigate(route));
-    return { el: node, update(tone, label) {
+    const node = btn('engine-chip', [led, ic, titleEl, value], () => ctx.store.navigate(route));
+    return { el: node, setTitle(t) { txt(titleEl, t); }, update(tone, label) {
       cls(led, 'status-dot is-' + tone); txt(value, label); node.dataset.tone = tone;
     } };
   };
-  const woe = chip('WOE Wi-Fi 7', 'lab/hwdiag', 'wifi7-mlo', 'var(--accent)');
+  const woe = chip(woeEngineLabel(ctx, null), 'lab/hwdiag', 'wifi7-mlo', 'var(--accent)');
   const sec = chip('BTTL SEC', 'lab/hwdiag', 'bttl-sec-shield', 'var(--ok)');
   const hardware = el('div', 'gauge-panel' + (expanded ? ' is-expanded' : ''),
     el('div', 'ring-grid', cpu.el, mem.el, npu.el),
@@ -1209,6 +1218,7 @@ function createSiliconCtrl(ctx, getOv, expanded = false) {
       : percent === 0 ? '未命中' : m.zcC && m.zcU != null ? 'ZCAM ' + zcam(m) : percent == null ? '待采集' : '';
     npu.update(m, m.l2Rejected ? null : percent, state);
     npu.el.dataset.warning = String(m.l2Rejected || percent === 0);
+    woe.setTitle(woeEngineLabel(ctx, ov));
     woe.update(m.woe.errors ? 'warn' : m.woe.active ? 'ok' : 'muted',
       (m.woe.active ? m.woe.stas + ' 台' : '待命') + (m.woe.active || m.woe.errors ? ' · ' + m.woe.errors + ' 错' : ''));
     sec.update(m.sec.hwErrors ? 'danger' : m.sec.active ? 'ok' : 'muted',
@@ -1620,7 +1630,9 @@ async function renderConnectionsSub(ctx, root) {
     }
 
     const wanIp = String(ov?.home?.wan?.ip || ov?.home?.wan?.ipv4 || '').trim();
-    const lanGwIp = String(ov?.home?.lan?.ip || '192.168.10.1').trim();
+    const lanGwIp = String(
+      ov?.home?.lan?.ip || ov?.home?.lan?.ipaddr || ov?.lan?.ipaddr || globalThis.location?.hostname || '192.168.1.1'
+    ).trim();
     const secActive = Boolean(ov?.home?.engines?.sec?.active || ov?.engines?.sec?.active);
 
     const groupsMap = new Map();
@@ -1633,7 +1645,13 @@ async function renderConnectionsSub(ctx, root) {
         clientIp = r.reply_dst;
       }
       const cli = clientByIp.get(clientIp) || null;
-      const isGw = !cli && (clientIp === wanIp || clientIp === lanGwIp || clientIp === '127.0.0.1');
+      const isGw = !cli && (
+        clientIp === wanIp
+        || clientIp === lanGwIp
+        || clientIp === '127.0.0.1'
+        || clientIp === '::1'
+        || clientIp === '0000:0000:0000:0000:0000:0000:0000:0001'
+      );
       const clientName = cli
         ? (cli.nickname || (cli.hostname && cli.hostname !== '*' ? cli.hostname : '') || cli.device_model || cli.vendor || clientIp)
         : isGw ? '本机网关' : (clientIp || '未知终端');
