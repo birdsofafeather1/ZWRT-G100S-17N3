@@ -36,7 +36,7 @@ fn survey_freq_matches_band(freq_mhz: u32, band: &str) -> bool {
 /// Pure-Rust `nl80211` `NL80211_CMD_NEW_SURVEY_RESULTS` TLV decoder (Issue #27-5).
 /// Extracts `noise_dbm` (`NL80211_SURVEY_INFO_NOISE`) and `busy_pct` (`time_busy / time_active`)
 /// preferring the `IN_USE` channel matching `band`.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(test)]
 pub(super) fn parse_nl80211_survey_metrics(
     buf: &[u8],
     band: &str,

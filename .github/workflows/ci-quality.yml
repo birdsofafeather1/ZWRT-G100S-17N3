@@ -104,10 +104,10 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install PyYAML for static gates
+      - name: Install PyYAML and PyNaCl for static gates and OTA signing tests
         run: |
           set -euo pipefail
-          python3 -m pip install --no-cache-dir pyyaml
+          python3 -m pip install --no-cache-dir pyyaml pynacl
 
       - name: Build ferro-web (zero-dependency ES2022) and verify build hash
         run: |
