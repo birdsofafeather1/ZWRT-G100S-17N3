@@ -1062,6 +1062,7 @@ function buildBlackbox(ctx, bb, act) {
   const fid = frz.freeze_id || 1;
   const capture = captureState(frz);
   const preC = +(frz.pre_trigger_count || 0);
+  const postC = +(frz.post_trigger_count || 0);
   const hasFrz = Boolean(frz.freeze_id > 0 || preC + postC > 0);
   const src = data?.source === 'freeze' || bbSrc === 'freeze' ? 'freeze' : 'ring';
   const replay = ctx.api?.isReplayMode?.() === true || ctx.store?.getState?.()?.viewMode === 'replay';

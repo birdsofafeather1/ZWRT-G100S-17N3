@@ -35,7 +35,7 @@ const PROTECTED_CORE_SERVICES: [&str; 5] = [
 /// Common optional (non-core) plugins exposed with live `/proc` running state,
 /// real `VmRSS` memory footprint, and atomic `on`/`off` UCI+init.d switch semantics.
 /// Multiple entries sharing one service name (e.g. `prplmesh`) sum their child daemon RSS.
-const OPTIONAL_PLUGIN_PROCS: [(&str, &str); 17] = [
+const OPTIONAL_PLUGIN_PROCS: [(&str, &str); 23] = [
     ("ddnsto", "ddnstod"),
     ("ttyd", "ttyd"),
     ("swanctl", "charon"),
@@ -43,6 +43,12 @@ const OPTIONAL_PLUGIN_PROCS: [(&str, &str); 17] = [
     ("miniupnpd", "miniupnpd"),
     ("usteer", "usteerd"),
     ("zte-fttrd", "zte-fttrd"),
+    ("zte-iptv", "zte-iptv-omcproxy"),
+    ("zte-iptv", "zte-iptv-msd"),
+    ("wsdd2", "wsdd2"),
+    ("avahi-daemon", "avahi-daemon"),
+    ("smartd", "smartd"),
+    ("mdadm", "mdadm"),
     ("zmeshd", "zmeshd"),
     ("zmesh-agent", "zmesh-agent"),
     ("prplmesh", "ieee1905_transport"),
@@ -347,6 +353,14 @@ fn sync_optional_plugin_uci_live(name: &str, turn_on: bool) {
                     .unwrap_or_else(|| "zte_fttr.global".to_string());
                 let _ = uci_set(&format!("{sec}.enabled"), val);
                 let _ = run_uci_cmd(&["commit", "zte_fttr"]);
+            }
+        }
+        "zte-iptv" => {
+            if Path::new("/etc/config/zte_iptv").exists() {
+                let sec = find_live_uci_section_ref("zte_iptv", "iptv", |_| true)
+                    .unwrap_or_else(|| "zte_iptv.main".to_string());
+                let _ = uci_set(&format!("{sec}.enabled"), val);
+                let _ = run_uci_cmd(&["commit", "zte_iptv"]);
             }
         }
         "sqm-npu" => {
@@ -704,6 +718,22 @@ fn apply_optional_plugin_action_live(
         if name == "zte-fttrd" {
             notify_fttr_config_change_live();
         }
+        if name == "zte-iptv" {
+            // `/etc/init.d/zte-iptv` has no `stop()` hook; cascade enable/stop/disable to its two daemons.
+            for sub in ["/etc/init.d/zte-iptv-omcproxy", "/etc/init.d/zte-iptv-msd"] {
+                if !Path::new(sub).exists() {
+                    continue;
+                }
+                if action == "on" {
+                    let _ = crate::live_hw::run_cmd_capture_timeout(sub, &["enable"], 8000);
+                } else if !turn_on {
+                    let _ = crate::live_hw::run_cmd_capture_timeout(sub, &["stop"], 8000);
+                    if action == "off" {
+                        let _ = crate::live_hw::run_cmd_capture_timeout(sub, &["disable"], 8000);
+                    }
+                }
+            }
+        }
         std::thread::sleep(std::time::Duration::from_millis(150));
         res
     };
@@ -762,6 +792,11 @@ fn build_system_services_json(
                 rc_enabled
                     && read_uci_opt_bool(sysroot, "/etc/config/zte_fttr", "fttr", "enabled")
                         .unwrap_or(true)
+            }
+            "zte-iptv" => {
+                rc_enabled
+                    && read_uci_opt_bool(sysroot, "/etc/config/zte_iptv", "iptv", "enabled")
+                        .unwrap_or(false)
             }
             "sqm-npu" => {
                 rc_enabled
@@ -897,7 +932,13 @@ pub fn handle_system_service_action(
         name,
         "swanctl"
             | "ddnsto"
+            | "ttyd"
             | "zte-fttrd"
+            | "zte-iptv"
+            | "wsdd2"
+            | "avahi-daemon"
+            | "smartd"
+            | "mdadm"
             | "zmeshd"
             | "zmesh-agent"
             | "prplmesh"

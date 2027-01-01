@@ -6332,6 +6332,10 @@ body::before,body::after { display:none; }
 .page .view-host[data-view="wan/iptv"] .iptv-pipe-node strong {font-size:15px;overflow-wrap:anywhere;white-space:normal}
 .page .view-host[data-view="wan/iptv"] .iptv-pipe-arrow {color:var(--accent-blue)}
 .page .view-host[data-view="wan/iptv"] .iptv-save-row {border-top:1px solid var(--bench-line)}
+/* Avoid space-evenly vertical gaps when hidden IPTV sections leave a single visible row. */
+.page .view-host[data-view="wan/iptv"] .dual-panel-grid {align-items:start}
+.page .view-host[data-view="wan/iptv"] .dual-panel-grid > .card:not(.ov-bento *) > .card-body {align-content:start}
+.page .view-host[data-view="wan/iptv"] .dual-panel-grid > .card:not(.ov-bento *) > .card-body > .stack:only-child {justify-content:flex-start}
 @media(max-width:680px){
   .page .view-host[data-view="wan/iptv"] .scenario-pills {width:100%}
   .page .view-host[data-view="wan/iptv"] .scenario-pill {flex:1 1 76px;padding-inline:5px}

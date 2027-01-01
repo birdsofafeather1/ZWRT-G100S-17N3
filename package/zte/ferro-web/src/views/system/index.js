@@ -29,10 +29,16 @@ import { renderAppStoreTab } from './app-store.js';
 
 const PLUGS = [
   ['ddnsto', 'DDNSTO 远程访问'],
+  ['ttyd', '网页 SSH 终端'],
   ['swanctl', 'IPsec 加密网关'],
   ['ksmbd', '局域网文件共享 (SMB)'],
+  ['wsdd2', 'Windows 网络邻居发现'],
+  ['avahi-daemon', 'mDNS / 苹果设备发现'],
+  ['smartd', '硬盘健康监控 (SMART)'],
+  ['mdadm', '软 RAID 阵列监控'],
   ['miniupnpd', 'UPnP 自动端口映射'],
   ['airconnect', 'AirConnect 隔空投屏桥接'],
+  ['zte-iptv', 'IPTV 组播与转发'],
   ['ddns', '动态域名解析'],
   ['usteer', '无线无缝漫游引导'],
   ['zte-fttrd', 'FTTR 全光组网服务'],
@@ -1782,11 +1788,17 @@ async function svcPanel(ctx, reload, stateRef) {
       airconnect: 'airconnect',
       usteer: 'zte-roam-runtime',
       'zte-fttrd': 'zte-fttrd',
+      'zte-iptv': 'zte-iptv-runtime',
       zmeshd: 'zmeshd',
       prplmesh: 'prplmesh-helper',
       swanctl: 'ferro-ipsec-gw',
       ddns: 'ddns-scripts',
       ddnsto: 'ddnsto',
+      wsdd2: 'wsdd2',
+      'avahi-daemon': 'avahi-dbus-daemon',
+      smartd: 'smartd',
+      mdadm: 'mdadm',
+      ttyd: 'ttyd',
     };
     const rmPkg = PLUG_REMOVE_PKG[id] || '';
     const rmBtn = rmPkg

@@ -194,7 +194,42 @@ fn resolve_uninstall_bundle(pkg: &str) -> Vec<&'static str> {
         "zmeshd" | "zmeshd-ir" | "zmesh-ctl" | "zmesh-agent" => {
             vec!["zmeshd", "zmeshd-ir", "zmesh-ctl", "zmesh-agent"]
         }
+        "avahi-daemon" | "avahi-dbus-daemon" => vec!["avahi-dbus-daemon"],
+        "smartd" => vec!["smartd"],
         _ => Vec::new(),
+    }
+}
+
+fn services_for_removed_pkg(pkg: &str) -> &'static [&'static str] {
+    match pkg {
+        "zte-iptv-runtime" | "zte-iptv-omcproxy" | "zte-iptv-msd" => {
+            &["zte-iptv-omcproxy", "zte-iptv-msd", "zte-iptv"]
+        }
+        "wsdd2" => &["wsdd2"],
+        "avahi-daemon" | "avahi-dbus-daemon" => &["avahi-daemon"],
+        "smartd" => &["smartd"],
+        "mdadm" => &["mdadm"],
+        "ttyd" => &["ttyd"],
+        "airconnect" => &["airconnect"],
+        _ => &[],
+    }
+}
+
+fn stop_and_disable_services_for_pkg_live(pkg: &str) {
+    if pkg == "zte-iptv-runtime" || pkg == "zte-iptv-omcproxy" || pkg == "zte-iptv-msd" {
+        if Path::new("/etc/config/zte_iptv").exists() {
+            let _ = Command::new("uci")
+                .args(["-q", "set", "zte_iptv.main.enabled=0"])
+                .status();
+            let _ = Command::new("uci").args(["-q", "commit", "zte_iptv"]).status();
+        }
+    }
+    for svc in services_for_removed_pkg(pkg) {
+        let init = PathBuf::from(format!("/etc/init.d/{svc}"));
+        if init.is_file() {
+            let _ = Command::new(&init).arg("stop").status();
+            let _ = Command::new(&init).arg("disable").status();
+        }
     }
 }
 
@@ -1796,6 +1831,7 @@ pub fn handle_system_packages_post(
                     let raw_out = if is_raw_binary_app(&pkg) {
                         Some(remove_raw_binary_app(sysroot, &pkg))
                     } else {
+                        stop_and_disable_services_for_pkg_live(&pkg);
                         None
                     };
                     if let Some(msg) = raw_out {
