@@ -30,7 +30,6 @@ endef
 define Package/zte-core/conffiles
 /etc/config/zte_ota
 /etc/config/ferroos
-/etc/config/socat
 endef
 
 define Package/zte-core/postinst
@@ -96,7 +95,6 @@ define Package/zte-core/install
 	fi
 	$(INSTALL_CONF) ./files/etc/config/zte_ota $(1)/etc/config/zte_ota
 	$(INSTALL_CONF) ./files/etc/config/ferroos $(1)/etc/config/ferroos
-	$(INSTALL_CONF) ./files/etc/config/socat $(1)/etc/config/socat
 	$(INSTALL_DATA) ./files/etc/hotplug.d/iface/97-ferro-wifi-gate $(1)/etc/hotplug.d/iface/97-ferro-wifi-gate
 	$(INSTALL_DATA) ./files/etc/hotplug.d/iface/98-ferro-pkg-restore $(1)/etc/hotplug.d/iface/98-ferro-pkg-restore
 	$(INSTALL_DATA) ./files/etc/hotplug.d/iface/99-zte-ota-check $(1)/etc/hotplug.d/iface/99-zte-ota-check

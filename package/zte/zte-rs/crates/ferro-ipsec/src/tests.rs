@@ -27,7 +27,6 @@ use crate::dns::*;
 use crate::lists::*;
 use crate::lock::*;
 use crate::status::*;
-use crate::swanctl::*;
 use crate::sys::*;
 use crate::*;
 

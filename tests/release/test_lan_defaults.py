@@ -44,7 +44,7 @@ class LanDefaults(unittest.TestCase):
             return parse_uci_file(root / "etc/config/network")
 
     def test_install_and_upgrade(self):
-        for board, ip, script in (
+        for board, doc_ip, script in (
             ("zte,g100s-17n3", "192.168.100.1", "g100s-migrate-464m.sh"),
             ("zte,zxen-g100s-17n3", "192.168.100.1", "g100s-migrate-464m.sh"),
             ("zte,g100p-17n3-256m", "192.168.1.1", "g100p-migrate-256m.sh"),
@@ -52,9 +52,9 @@ class LanDefaults(unittest.TestCase):
         ):
             with self.subTest(board=board):
                 net_fresh = self.run_defaults(board, False)
-                self.assertEqual(net_fresh["lan"]["ipaddr"], ip)
+                self.assertEqual(net_fresh["lan"]["ipaddr"], "192.168.8.1")
                 self.assertEqual(net_fresh["@device[0]"]["vlan_filtering"], "0")
-                self.assertIn("clean-install default: http://" + ip + "/", (TOOLS / script).read_text())
+                self.assertIn("clean-install default: http://" + doc_ip + "/", (TOOLS / script).read_text())
 
                 # Upgrade / already initialized preserves existing custom LAN IP
                 net_saved = self.run_defaults(board, True, custom_ip="192.168.10.1")

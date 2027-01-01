@@ -444,14 +444,22 @@ class UciDefaultsPreservationTests(unittest.TestCase):
             wan_init.write_text("#!/bin/sh /etc/rc.common\nSTART=15\n")
             wan_init.chmod(0o755)
 
-            # First run: adds fttr0, enables zx279133-wan-ports, sets firewall include
+            # First run: FTTR defaults OFF so fttr0 is NOT auto-bridged; enables zx279133-wan-ports and firewall include
             run_applet("ferro-migrate", "run", "--phase", "main", "--root", str(root))
-            self.assertIn("fttr0", parse_uci_file(root / "etc/config/network")["@device[0]"]["ports"])
+            self.assertNotIn("fttr0", parse_uci_file(root / "etc/config/network")["@device[0]"]["ports"])
             self.assertTrue(self._is_enabled(root, "zx279133-wan-ports"))
             self.assertEqual(
                 parse_uci_file(root / "etc/config/firewall")["zx279133_wan_ports"]["path"],
                 "/usr/share/zx279133/fw4-wan-ports.sh",
             )
+
+            # Explicit FTTR opt-in (auto_bridge='1') adds fttr0 on fresh init before sentinel is written
+            (root / "etc/config/system").write_text("config system\n")
+            (root / "etc/config/zte_fttr").write_text(
+                "config fttr 'global'\n\toption enabled '1'\n\toption auto_bridge '1'\n"
+            )
+            run_applet("ferro-migrate", "run", "--phase", "main", "--root", str(root))
+            self.assertIn("fttr0", parse_uci_file(root / "etc/config/network")["@device[0]"]["ports"])
 
             # Subsequent upgrade: user removes fttr0, disables wan-ports, customizes firewall path -> preserved!
             (root / "etc/config/network").write_text(

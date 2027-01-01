@@ -672,6 +672,16 @@ jobs:
           fi
           echo "OUT_DIR=$WORKDIR/${TAURUS_UPSTREAM}-src/bin/targets/${target_dir}/generic" >> "$GITHUB_ENV"
 
+      - name: Cache OpenWrt dl/ downloads (in-tree ZTE)
+        if: env.DRY_RUN != 'true' && (matrix.target.build_mode == 'in-tree-zte' || matrix.target.build_mode == 'in-tree-zte-dual')
+        uses: actions/cache@v4
+        with:
+          path: dl
+          key: openwrt-zte-dl-${{ matrix.target.id }}-${{ hashFiles(matrix.target.defconfig, 'feeds.conf.default') }}
+          restore-keys: |
+            openwrt-zte-dl-${{ matrix.target.id }}-
+            openwrt-zte-dl-
+
       - name: Compile in-tree ZTE ZX279133 / ZX279132 target
         if: env.DRY_RUN != 'true' && (matrix.target.build_mode == 'in-tree-zte' || matrix.target.build_mode == 'in-tree-zte-dual')
         env:
