@@ -1208,8 +1208,13 @@ async function renderStorage(c, rel, vs) {
           el('div', 'svc-card-ops', actBtn(c, '编辑', () => openShare(r)), delB(c, r.name, API.st, { action: 'del_share', name: r.name, path: r.path }, rel, { to: LTO }))));
     })) : h('div', { class: 'empty-box' }, '暂无 SMB 共享目录，点击右上角「+ 添加共享目录」即可开放局域网访问');
 
+    const hasUsb = c?.board?.capabilities?.has_usb !== false;
     return st(
-      !kInst ? el('div', 'soft-panel svc-banner-row', al('info', '未安装 SMB 文件共享服务组件', '请前往软件商店一键安装 ksmbd-server。'), bt('前往软件商店 ↗', goHash('#system/extensions'), PRI)) : null,
+      !kInst
+        ? hasUsb
+          ? el('div', 'soft-panel svc-banner-row', al('info', '未安装 SMB 文件共享服务组件', '请前往软件商店一键安装 ksmbd-server。'), bt('前往软件商店 ↗', goHash('#system/extensions'), PRI))
+          : el('div', 'soft-panel svc-banner-row', al('info', '当前机型无物理 USB 接口，已默认精简本地 SMB (ksmbd-server)', '如需访问局域网或云端文件，可使用上方「远程 CIFS 挂载」或「文件中转」标签页（仍可按需前往软件商店安装）。'), bt('前往软件商店 ↗', goHash('#system/extensions'), 'btn-sm btn-ghost'))
+        : null,
       el('div', 'svc-kpi-grid',
         tile('USB 存储设备', String(disks.length), `已挂载目录 ${mntL.length} 个`, disks.length ? 'ok' : 'neutral'),
         tile('SMB 共享服务', kRun ? '运行中' : '已停用', `工作组 ${k.workgroup || 'WORKGROUP'}`, kRun ? 'ok' : 'neutral'),

@@ -16,8 +16,17 @@ is_ram_rescue() {
 	return 1
 }
 
+has_wifi_phy() {
+	local d
+	for d in /sys/class/ieee80211/*; do
+		[ -e "$d" ] && return 0
+	done
+	return 1
+}
+
 start_service() {
 	is_ram_rescue && return 0
+	has_wifi_phy || return 0
 	[ -f "$FERRO_WIFI_BOOT_READY" ] && return 0
 	[ -x "$FERRO_OPS_BIN" ] || return 0
 	procd_open_instance

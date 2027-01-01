@@ -515,8 +515,8 @@ export async function renderAppStoreTab(ctx, reload, stateRef = {}, helpers = {}
     );
   }
 
-  async function pkgOp(b, action, spec, okMsg) {
-    if (locked) return;
+  async function pkgOp(b, action, spec, okMsg, onSuccess) {
+    if (locked) return false;
     const orig = b.textContent;
     b.disabled = true;
     b.textContent = action === 'install' ? '安装中…' : action === 'update' ? '更新中…' : '执行中…';
@@ -530,21 +530,30 @@ export async function renderAppStoreTab(ctx, reload, stateRef = {}, helpers = {}
         store.toast(`操作失败：${m}`, 'danger');
         b.disabled = locked;
         b.textContent = orig;
-        return;
+        return false;
       }
       if (out) showCmd(okMsg, out, 'ok');
       store.toast(okMsg, 'ok');
+      if (typeof onSuccess === 'function') {
+        try {
+          await onSuccess();
+        } catch (err) {
+          store.toast(`已安装 ${okMsg.replace(/^已安装\s*/, '')}，请补充配置后启用（${errS(err)}）`, 'warn');
+        }
+      }
       if (action === 'install' || action === 'remove') await reload();
       else {
         b.disabled = locked;
         b.textContent = orig;
       }
+      return true;
     } catch (e) {
       const m = errS(e);
       showCmd('操作失败', m, 'danger');
       store.toast(`失败：${m}`, 'danger');
       b.disabled = locked;
       b.textContent = orig;
+      return false;
     } finally {
       busyOps = Math.max(0, busyOps - 1);
     }
@@ -1305,7 +1314,37 @@ export async function renderAppStoreTab(ctx, reload, stateRef = {}, helpers = {}
           store.navigate('services/storage');
         });
       } else {
-        fL = bdg('muted', cLbl);
+        const canAutoStart = Boolean(!PROXIES.has(it.appId) && it.initService && !it.hasModal);
+        const autoStart = async () => {
+          const r = await api.post(`/api/system/services/${encodeURIComponent(it.initService)}/on`, {}, T60);
+          if (r?.ok === false || (r?.exit_code != null && +r.exit_code !== 0)) {
+            throw new Error(r?.message || r?.output || `退出码 ${r?.exit_code}`);
+          }
+          store.toast(`${it.zh_name} 已安装并启用`, 'ok');
+        };
+        if (canAutoStart) {
+          const enSw = h('input', {
+            type: 'checkbox',
+            class: 'apple-switch',
+            checked: false,
+            disabled: locked,
+            title: '开启即自动下载安装并启动',
+            'aria-label': `安装并启用 ${it.zh_name}`,
+            'data-mutates-hw': 'true',
+            onChange: async () => {
+              if (!enSw.checked) return;
+              enSw.disabled = true;
+              const ok = await pkgOp(ib, 'install', it.install_pkgs.join(','), `已安装 ${it.zh_name}`, autoStart);
+              if (!ok) {
+                enSw.checked = false;
+                enSw.disabled = locked;
+              }
+            },
+          });
+          fL = row(6, enSw, h('span', { class: 'hint' }, '启用自动装'));
+        } else {
+          fL = bdg('muted', cLbl);
+        }
         const ib = dBtn('安装', 'btn-sm btn-primary', () => pkgOp(ib, 'install', it.install_pkgs.join(','), `已安装 ${it.zh_name}`));
         fR = ib;
       }

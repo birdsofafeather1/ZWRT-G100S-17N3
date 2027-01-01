@@ -290,7 +290,7 @@ CONFIG_SIGNED_PACKAGES=y
 # CONFIG_PACKAGE_kmod-ieee802154 is not set
 # CONFIG_PACKAGE_kmod-mpls is not set
 CONFIG_PACKAGE_kmod-veth=y
-CONFIG_PACKAGE_kmod-br-netfilter=m
+CONFIG_PACKAGE_kmod-br-netfilter=y
 CONFIG_PACKAGE_kmod-nf-ipvs=m
 CONFIG_PACKAGE_kmod-dummy=y
 CONFIG_PACKAGE_kmod-ipvlan=m
