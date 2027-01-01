@@ -1,9 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Board-gated defaults for China Unicom ZTE ZXHN G7615V2 (HW V2.0, vid=77,
-# ZX279133, 512 MiB RAM, 256 MiB SPI-NAND: 16M kernel @ 0x01700000 + 216M UBI @ 0x02700000,
-# MT7916 DBDC Wi-Fi 6 + 32 MiB WOE, 1x 2.5G RTL8221B/8226B + 3x 1G GE, dual USB).
-grep -qE 'zte,g7615v2' /proc/device-tree/compatible 2>/dev/null || exit 0
+# Board-gated defaults for FerroOS user6 ZTE SoC ONU boards (G7615V2, F7005TV3,
+# G7615/G7615A ZX279132, SK-D840N, SG350H): compat_version 1.0, disable upstream
+# G100-only OTA checks, enable miniupnpd (secure_mode=1), LAN-only dropbear, ZRAM 192M.
+grep -qE 'zte,g7615v2|zte,zxhn-g7615v2|zte,f7005tv3|zte,zxhn-f7005tv3|zte,g7615|zte,g7615-cu|zte,g7615-ct|zte,g7615a|skyworth,sk-d840n|star,sg350h' /proc/device-tree/compatible 2>/dev/null || exit 0
 
 G7615V2_DEFAULTS_LEVEL=100
 _ver="$(uci -q get system.@system[0].g7615v2_defaults_version 2>/dev/null || true)"
@@ -88,8 +88,8 @@ for f in /etc/apk/repositories.d/*.list; do
 	[ -f "$f" ] && sed -i 's|https\?://downloads\.openwrt\.org/|https://mirrors.ustc.edu.cn/openwrt/|g' "$f"
 done
 
-# Configure Mesh defaults for Wi-Fi 6 DBDC (ZX279201 FTTR enabled, no MLO on MT7916).
-if [ -f /etc/config/zmesh ] && [ "$_migrate" = 1 ]; then
+# Configure Mesh defaults for Wi-Fi 6 DBDC (no MLO on MT7916).
+if grep -qE 'zte,g7615' /proc/device-tree/compatible 2>/dev/null && [ -f /etc/config/zmesh ] && [ "$_migrate" = 1 ]; then
 	uci -q set zmesh.global.mlo_enable='0'
 	uci -q commit zmesh
 	chmod 600 /etc/config/zmesh 2>/dev/null

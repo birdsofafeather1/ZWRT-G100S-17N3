@@ -782,6 +782,7 @@ pub fn step_s07_idle_services_and_mem_slim(env: &Env) -> Result<(), String> {
         }
 
         // miniupnpd: default ON with secure_mode=1 on FerroOS ONU boards
+        let mut upnp_default_enabled = false;
         if env.exists("/etc/config/upnpd") {
             if let Ok(mut upnp) = env.load_uci("upnpd") {
                 let sec = if upnp.resolve_section("config").is_some() {
@@ -793,8 +794,12 @@ pub fn step_s07_idle_services_and_mem_slim(env: &Env) -> Result<(), String> {
                 };
                 if let Some(s) = sec {
                     let cur = upnp.get(&s, "enabled").unwrap_or("").trim().to_string();
-                    if cur.is_empty() {
+                    let untouched_rom_default = !upnp_done
+                        && env.exists("/rom/etc/config/upnpd")
+                        && env.files_identical("/etc/config/upnpd", "/rom/etc/config/upnpd");
+                    if cur.is_empty() || untouched_rom_default {
                         upnp.set(&s, "enabled", "1");
+                        upnp_default_enabled = true;
                     }
                     if upnp.get(&s, "secure_mode").unwrap_or("").is_empty() {
                         upnp.set(&s, "secure_mode", "1");
@@ -815,6 +820,8 @@ pub fn step_s07_idle_services_and_mem_slim(env: &Env) -> Result<(), String> {
             == Some("1");
         if !upnp_en {
             env.service_disable("miniupnpd", true);
+        } else if upnp_default_enabled {
+            env.service_enable("miniupnpd");
         }
 
         // ddns

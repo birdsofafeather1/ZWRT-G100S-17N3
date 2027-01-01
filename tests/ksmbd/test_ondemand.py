@@ -130,8 +130,12 @@ start_service
         for name, enabled, action, expected in (("zte,g100p-17n3-256m", "1", "add", ["reload"]),
                                                ("zte,g100s-17n3", "1", "remove", ["reload"]),
                                                ("zte,g100p-17n6", "1", "add", ["reload"]),
+                                               ("zte,g7615v2", "1", "add", ["reload"]),
+                                               ("zte,g7615", "1", "add", ["reload"]),
+                                               ("skyworth,sk-d840n", "1", "add", ["reload"]),
+                                               ("star,sg350h", "1", "add", ["reload"]),
                                                ("zte,g100s-17n3", "0", "add", []),
-                                               ("zte,g7615", "1", "add", [])):
+                                               ("zte,f7005tv3", "1", "add", [])):
             self.board.write_text(name + "\n")
             result = self.sh('. "$POLICY"; zwrt_ksmbd_event', POLICY=str(self.d / POLICY),
                              ACTION=action, ENABLED=enabled)

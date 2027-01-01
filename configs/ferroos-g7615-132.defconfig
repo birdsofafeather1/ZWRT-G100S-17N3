@@ -278,6 +278,7 @@ CONFIG_KERNEL_INET_DIAG=y
 # --- Signed Packages & Curated =m Kmods (Zero ABI Drift) ---
 CONFIG_SIGNED_PACKAGES=y
 # CONFIG_BUILDBOT is not set
+CONFIG_PACKAGE_kmod-npu-tun=y
 # CONFIG_PACKAGE_kmod-tun is not set
 # CONFIG_PACKAGE_kmod-nft-netdev is not set
 # CONFIG_PACKAGE_kmod-netconsole is not set

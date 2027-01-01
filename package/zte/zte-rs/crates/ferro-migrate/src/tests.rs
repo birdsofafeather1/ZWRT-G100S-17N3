@@ -2855,10 +2855,29 @@ mtd7: 07d00000 00020000 \"rootfs_data\"
         run_phase(root.path(), Phase::Early).unwrap();
         let rep = run_phase(root.path(), Phase::Main).unwrap();
         assert_eq!(rep.end_schema, CURRENT_SCHEMA);
+        assert_eq!(
+            root.uci("system").get("@system[0]", "compat_version"),
+            Some("1.0"),
+            "{compat} must compute compat_version 1.0"
+        );
         assert_eq!(root.uci("network").get("lan", "ipaddr"), Some("192.168.8.1"));
         assert!(root.is_rc_enabled("miniupnpd"), "{compat} must keep miniupnpd enabled");
         assert!(!root.uci("network").get_list("@device[0]", "ports").contains(&"fttr0"));
     }
+
+    // Untouched /rom/etc/config/upnpd (enabled '0') must default ON with secure_mode='1' on fresh boot
+    let up = TestRoot::new("f7005tv3-upnp-rom-default");
+    up.setup_board("zte,f7005tv3", MTD_216M, 524_288, 0, "6.1.5");
+    up.setup_fresh_base_configs();
+    up.add_init_service("miniupnpd", 94, false);
+    let rom_upnp = "config upnpd 'config'\n\toption enabled '0'\n\toption secure_mode '1'\n";
+    up.write("/rom/etc/config/upnpd", rom_upnp);
+    up.write("/etc/config/upnpd", rom_upnp);
+    run_phase(up.path(), Phase::Early).unwrap();
+    run_phase(up.path(), Phase::Main).unwrap();
+    assert_eq!(up.uci("upnpd").get("config", "enabled"), Some("1"));
+    assert_eq!(up.uci("upnpd").get("config", "secure_mode"), Some("1"));
+    assert!(up.is_rc_enabled("miniupnpd"));
 
     // ZX279132 G7615: ferro-base-defaults minfreq='688128' must migrate down to '500000'
     let g1 = TestRoot::new("g7615-minfreq-fix");

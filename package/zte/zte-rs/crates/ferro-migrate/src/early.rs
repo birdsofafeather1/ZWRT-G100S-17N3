@@ -573,6 +573,14 @@ pub fn compute_compat_version(env: &Env) -> Option<&'static str> {
         };
     }
 
+    if env.is_f7005tv3_board()
+        || env.is_g7615v2()
+        || env.is_sk_d840n_board()
+        || env.is_sg350h_board()
+    {
+        return has_any_ubi.then_some("1.0");
+    }
+
     if has_ubi_1c00 && has_rescue_0100 {
         Some("3.0")
     } else if env.is_g100p_256m() {

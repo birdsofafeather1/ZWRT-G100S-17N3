@@ -23,7 +23,9 @@ use ferro_pkg_restore::engine::{
     build_plan_json, run_cli, run_restore, RunOptions, RunReason,
 };
 use ferro_pkg_restore::manifest::{load_or_synthesize_manifest, ManifestDiscovery};
-use ferro_pkg_restore::raw_bin::{verify_and_repair_raw_assets, verify_elf64_aarch64_header};
+use ferro_pkg_restore::raw_bin::{
+    native_elf_machine, verify_and_repair_raw_assets, verify_elf64_aarch64_header,
+};
 use ferro_pkg_restore::readiness::{
     check_proc_default_route, has_ipv4_default_route, has_ipv6_default_route, CmdOutput, SystemOps,
     BACKOFF_MAX_TOTAL_MS,
@@ -956,7 +958,7 @@ fn group4_raw_binary_elf64_sha256_init_repair_and_skipped_reporting() {
     let env = TempSysroot::new("g4-rawbin");
     env.setup_default_repos();
 
-    let mihomo_bytes = fake_elf64_aarch64(183, b"mihomo-aarch64-payload");
+    let mihomo_bytes = fake_elf64_aarch64(native_elf_machine(), b"mihomo-native-payload");
     let mihomo_sha = sha256_hex(&mihomo_bytes);
     env.write_bytes("usr/sbin/mihomo", &mihomo_bytes);
     // Init script wrongly hardcoded /usr/bin/mihomo instead of /usr/sbin/mihomo
@@ -965,10 +967,11 @@ fn group4_raw_binary_elf64_sha256_init_repair_and_skipped_reporting() {
         "#!/bin/sh /etc/rc.common\nSTART=99\nSTOP=10\nstart_service() {\n\t[ -x /usr/bin/mihomo ] || return 0\n\tprocd_set_param command /usr/bin/mihomo -d /etc/mihomo\n}\n",
     );
 
-    // Wrong arch (x86_64 = 62) binary for corruption detection
+    // Explicit aarch64 header validator check (183 ok, x86_64 62 rejected)
+    let aarch64_elf = fake_elf64_aarch64(183, b"mihomo-aarch64-payload");
     let bad_elf = fake_elf64_aarch64(62, b"x86-binary");
     assert!(verify_elf64_aarch64_header(&bad_elf).is_err());
-    assert!(verify_elf64_aarch64_header(&mihomo_bytes).is_ok());
+    assert!(verify_elf64_aarch64_header(&aarch64_elf).is_ok());
 
     let mut manifest = make_manifest(&[]);
     manifest.raw_binaries = vec![

@@ -751,7 +751,14 @@ pub fn dump_mtd_partition(ctx: &SysCtx, kind: &str, out_abs: &str) -> Result<Str
     let mut found: Option<(String, String)> = None;
 
     if kind == "param" {
-        for &part_name in &["parameter tags", "parameter_tags", "tagparam"] {
+        for &part_name in &[
+            "parameter tags",
+            "parameter_tags",
+            "tagparam",
+            "wlan",
+            "wlan_ext",
+            "middleware",
+        ] {
             if let Some(dev) = find_mtd_dev_in_proc(&proc_mtd, part_name) {
                 found = Some((dev, part_name.to_string()));
                 break;
