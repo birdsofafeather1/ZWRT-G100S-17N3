@@ -1,0 +1,109 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+
+START=96
+STOP=10
+USE_PROCD=1
+
+CONF_DIR="/etc/airconnect"
+UPNP_BIN="/usr/bin/airupnp"
+CAST_BIN="/usr/bin/aircast"
+AVAHI_CONF="/etc/avahi/avahi-daemon.conf"
+
+ensure_avahi_compat() {
+	[ -f "$AVAHI_CONF" ] || return 0
+	if grep -qE '^[#[:space:]]*disallow-other-stacks=' "$AVAHI_CONF" 2>/dev/null; then
+		sed -i 's|^[#[:space:]]*disallow-other-stacks=.*|disallow-other-stacks=no|' "$AVAHI_CONF" 2>/dev/null || true
+	elif grep -q '^\[server\]' "$AVAHI_CONF" 2>/dev/null; then
+		sed -i '/^\[server\]/a disallow-other-stacks=no' "$AVAHI_CONF" 2>/dev/null || true
+	fi
+	[ -x /etc/init.d/avahi-daemon ] && /etc/init.d/avahi-daemon running >/dev/null 2>&1 &&
+		/etc/init.d/avahi-daemon reload >/dev/null 2>&1 || true
+}
+
+append_common_args() {
+	local svc="$1"
+	local iface="$2"
+	local rtp_port="$3"
+	local latency="$4"
+	local codec="$5"
+	local drift="$6"
+	local extra_args="$7"
+	local cfg_file="$CONF_DIR/${svc}.xml"
+
+	procd_append_param command -Z
+	# Pass iface without :port so libupnp chooses an ephemeral UPnP port >= 49152
+	# instead of colliding with http_pico_init on -a base_port.
+	[ -n "$iface" ] && procd_append_param command -b "$iface"
+	[ -n "$rtp_port" ] && procd_append_param command -a "${rtp_port}:16"
+	[ -n "$latency" ] && procd_append_param command -l "$latency"
+	[ -n "$codec" ] && procd_append_param command -c "$codec"
+	# In upstream airupnp.c ParseArgs: `case 'r': glMRConfig.Drift = true;`
+	[ "$drift" = "1" ] && procd_append_param command -r
+	procd_append_param command -x "$cfg_file"
+
+	if [ -n "$extra_args" ]; then
+		# shellcheck disable=SC2086
+		procd_append_param command $extra_args
+	fi
+}
+
+start_service() {
+	local enabled upnp_en cast_en iface base_port latency codec drift extra_args
+	local cast_port
+
+	config_load airconnect
+	config_get_bool enabled global enabled 0
+	[ "$enabled" -eq 1 ] || return 0
+
+	config_get_bool upnp_en global upnp_enabled 1
+	config_get_bool cast_en global cast_enabled 0
+	[ "$upnp_en" -eq 1 ] || [ "$cast_en" -eq 1 ] || return 0
+
+	config_get iface global interface "br-lan"
+	config_get base_port global base_port "49152"
+	config_get latency global latency ""
+	[ -n "$latency" ] || config_get latency global rtp_ports "1000:2000"
+	config_get codec global codec "flac"
+	config_get_bool drift global drift 0
+	config_get extra_args global extra_args ""
+
+	case "$base_port" in
+		''|*[!0-9]*) base_port=49152 ;;
+	esac
+	cast_port=$((base_port + 16))
+
+	mkdir -p "$CONF_DIR"
+	ensure_avahi_compat
+
+	if [ "$upnp_en" -eq 1 ] && [ -x "$UPNP_BIN" ]; then
+		procd_open_instance airupnp
+		procd_set_param command "$UPNP_BIN"
+		append_common_args "airupnp" "$iface" "$base_port" "$latency" "$codec" "$drift" "$extra_args"
+		procd_set_param respawn 3600 5 5
+		procd_set_param stdout 1
+		procd_set_param stderr 1
+		procd_set_param file "$CONF_DIR/airupnp.xml"
+		procd_close_instance
+	fi
+
+	if [ "$cast_en" -eq 1 ] && [ -x "$CAST_BIN" ]; then
+		procd_open_instance aircast
+		procd_set_param command "$CAST_BIN"
+		append_common_args "aircast" "$iface" "$cast_port" "$latency" "$codec" "$drift" "$extra_args"
+		procd_set_param respawn 3600 5 5
+		procd_set_param stdout 1
+		procd_set_param stderr 1
+		procd_set_param file "$CONF_DIR/aircast.xml"
+		procd_close_instance
+	fi
+}
+
+service_triggers() {
+	procd_add_reload_trigger "airconnect"
+}
+
+reload_service() {
+	stop
+	start
+}

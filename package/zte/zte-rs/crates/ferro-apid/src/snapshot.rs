@@ -584,6 +584,21 @@ impl BoardCapabilities {
                     matched_board = true;
                     break;
                 }
+                "zte,f7005tv3" | "zte,zxhn-f7005tv3" => {
+                    base = Self::f7005tv3();
+                    matched_board = true;
+                    break;
+                }
+                "skyworth,sk-d840n" => {
+                    base = Self::sk_d840n();
+                    matched_board = true;
+                    break;
+                }
+                "star,sg350h" | "zte,sg351-sg350-v1.1" | "zte,zxslc-sg351-sg350-v1_1" => {
+                    base = Self::sg350h();
+                    matched_board = true;
+                    break;
+                }
                 "bananapi,bpi-r4" | "bananapi_bpi-r4" => {
                     base = Self::bpi_r4();
                     matched_board = true;
@@ -1445,7 +1460,7 @@ impl BoardCapabilities {
             ram_mib: 512,
             flash_mib: 256,
             ubi_mib: 216,
-            non_cma_ram_mib: 440.0,
+            non_cma_ram_mib: 472.0,
             tcf_pool_mib: 0,
             cpu_opp_max_mhz: 1200,
             hw_rate_slots_max: MAX_HW_RATE_SLOTS,
@@ -1477,12 +1492,12 @@ impl BoardCapabilities {
             has_fxs: false,
             panel_led_supported: true,
             wifi_driver: "mt7915e",
-            wifi_offload: "zte_woe",
+            wifi_offload: "none",
             wifi_chipset: "MT7916",
             wifi_standard: "Wi-Fi 6 AX3000 DBDC",
             wifi_wfo_supported: false,
             wifi_mlo_supported: false,
-            wifi_woe_supported: true,
+            wifi_woe_supported: false,
             wifi_woe_ext_desc_32b: false,
             wifi_mru_supported: false,
             eth_2p5g_ports: 1,
@@ -1627,6 +1642,47 @@ impl BoardCapabilities {
             ports: ports_from_hal(zte_hal::boards::BOARD_F7015TV3.ports),
             discovered_nics: Vec::new(),
         }
+    }
+
+    pub fn f7005tv3() -> Self {
+        let mut base = Self::f7015tv3();
+        base.board_id = "f7005tv3".to_string();
+        base.compatible = "zte,f7005tv3".to_string();
+        base.model = "ZTE ZXHN F7005TV3".to_string();
+        base.board_vid = Some(4);
+        base.ubi_mib = 216;
+        base.ports = ports_from_hal(zte_hal::boards::BOARD_F7005TV3.ports);
+        base
+    }
+
+    pub fn sk_d840n() -> Self {
+        let mut base = Self::f7015tv3();
+        base.board_id = "sk-d840n".to_string();
+        base.compatible = "skyworth,sk-d840n".to_string();
+        base.model = "Skyworth SK-D840N".to_string();
+        base.board_vid = Some(5);
+        base.flash_topology = FlashTopology::ZxbootConcatUbi;
+        base.kernel_partition_bytes = zte_ota::board::ZXBOOT_KERNEL_PARTITION_BYTES;
+        base.fit_hard_limit_bytes = zte_ota::board::ZXBOOT_FIT_HARD_LIMIT_BYTES;
+        base.ubi_mib = 196;
+        base.has_usb = true;
+        base.ports = ports_from_hal(zte_hal::boards::BOARD_SK_D840N.ports);
+        base
+    }
+
+    pub fn sg350h() -> Self {
+        let mut base = Self::f7015tv3();
+        base.board_id = "sg350h".to_string();
+        base.compatible = "star,sg350h".to_string();
+        base.model = "STAR-NET SG350H".to_string();
+        base.board_vid = Some(3);
+        base.flash_topology = FlashTopology::ZxbootConcatUbi;
+        base.kernel_partition_bytes = zte_ota::board::ZXBOOT_KERNEL_PARTITION_BYTES;
+        base.fit_hard_limit_bytes = zte_ota::board::ZXBOOT_FIT_HARD_LIMIT_BYTES;
+        base.ubi_mib = 211;
+        base.has_usb = true;
+        base.ports = ports_from_hal(zte_hal::boards::BOARD_SG350H.ports);
+        base
     }
 
     /// Banana Pi BPI-R4 (`MediaTek MT7988A` Filogic 880 · Quad Cortex-A73 @ 1.8 GHz ·
@@ -4295,9 +4351,9 @@ mod tests {
         assert_eq!(caps.flash_topology, FlashTopology::SingleUbiNoRescue);
         assert_eq!(caps.ubi_mib, 216);
         assert_eq!(caps.wifi_driver, "mt7915e");
-        assert_eq!(caps.wifi_offload, "zte_woe");
+        assert_eq!(caps.wifi_offload, "none");
         assert_eq!(caps.wifi_chipset, "MT7916");
-        assert!(caps.wifi_woe_supported);
+        assert!(!caps.wifi_woe_supported);
         assert!(!caps.wifi_mlo_supported);
         assert!(caps.has_usb);
         assert!(caps.has_fttr);

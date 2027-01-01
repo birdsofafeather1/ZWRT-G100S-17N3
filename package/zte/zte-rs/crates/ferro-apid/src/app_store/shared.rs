@@ -694,6 +694,8 @@ pub(super) fn canonical_app_id(raw: &str) -> Option<&'static str> {
         "mihomo" => Some("mihomo"),
         "lucky" => Some("lucky"),
         "ddnsto" => Some("ddnsto"),
+        "airconnect" => Some("airconnect"),
+        "dae" => Some("dae"),
         "prplmesh" | "prplmesh-helper" => Some("prplmesh"),
         "ipsec-gw" | "ferro-ipsec-gw" => Some("ipsec-gw"),
         _ => None,

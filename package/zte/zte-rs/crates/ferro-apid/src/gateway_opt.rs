@@ -983,7 +983,7 @@ fn detect_interface_ipv4(iface: &str, fallback_subnet: &str) -> String {
             return Ipv4Addr::from(o).to_string();
         }
     }
-    "192.168.100.1".to_string()
+    "192.168.8.1".to_string()
 }
 
 /// Render the verified `table inet ferro_portal` nftables ruleset for deterministic

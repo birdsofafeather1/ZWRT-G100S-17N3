@@ -294,8 +294,9 @@ class Wifi160DefaultsAndLowlatTests(unittest.TestCase):
             self.assertNotIn("wireless.radio1.background_radar", out)
             self.assertNotIn("wireless.radio0.background_radar", out)
             for idx in (0, 1):
-                self.assertEqual(out.get(f"wireless.default_radio{idx}.ssid"), "ZWRT", board)
-                self.assertEqual(out.get(f"wireless.default_radio{idx}.encryption"), "none", board)
+                self.assertEqual(out.get(f"wireless.default_radio{idx}.ssid"), "FerroOS", board)
+                self.assertEqual(out.get(f"wireless.default_radio{idx}.encryption"), "psk2+ccmp", board)
+                self.assertEqual(out.get(f"wireless.default_radio{idx}.key"), "12345678", board)
                 self.assertEqual(out.get(f"wireless.default_radio{idx}.disabled"), "0", board)
                 self.assertEqual(out.get(f"wireless.default_radio{idx}.ieee80211k"), "1", board)
                 self.assertEqual(out.get(f"wireless.default_radio{idx}.bss_transition"), "1", board)
@@ -333,8 +334,9 @@ class Wifi160DefaultsAndLowlatTests(unittest.TestCase):
         out_17n6 = self.run_migrate(kv_17n6, board="g100p-17n6")
         self.assertEqual(out_17n6.get("wireless.radio0.htmode"), "HE20")
         for idx in (0, 1):
-            self.assertEqual(out_17n6.get(f"wireless.default_radio{idx}.ssid"), "ZWRT")
-            self.assertEqual(out_17n6.get(f"wireless.default_radio{idx}.encryption"), "none")
+            self.assertEqual(out_17n6.get(f"wireless.default_radio{idx}.ssid"), "FerroOS")
+            self.assertEqual(out_17n6.get(f"wireless.default_radio{idx}.encryption"), "psk2+ccmp")
+            self.assertEqual(out_17n6.get(f"wireless.default_radio{idx}.key"), "12345678")
             self.assertEqual(out_17n6.get(f"wireless.default_radio{idx}.disabled"), "0")
 
         # Preserved sysupgrade where user explicitly kept Wi-Fi disabled must NEVER be auto-enabled
@@ -676,6 +678,7 @@ class Wifi160DefaultsAndLowlatTests(unittest.TestCase):
             encoding="utf-8",
         )
         retried = run_once()
+        self.assertEqual(retried.get("usteer.@usteer[0].enabled"), "0")
         self.assertEqual(retried.get("usteer.@usteer[0].min_snr"), "0")
         self.assertEqual(retried.get("usteer.@usteer[0].band_steering_interval"), "120000")
         self.assertEqual(retried.get("usteer.@usteer[0].band_steering_min_snr"), "-60")

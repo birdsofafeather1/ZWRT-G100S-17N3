@@ -38,12 +38,12 @@ if [ "$_migrate" = 1 ]; then
 	if [ -f /etc/config/upnpd ]; then
 		_upnp_sec="$(uci -q show upnpd 2>/dev/null | sed -n "s/^upnpd\.\([^.=]*\)=upnpd$/\1/p" | head -n 1)"
 		[ -n "$_upnp_sec" ] || _upnp_sec=config
-		uci -q set "upnpd.$_upnp_sec.enabled=0"
+		uci -q set "upnpd.$_upnp_sec.enabled=1"
 		uci -q set "upnpd.$_upnp_sec.secure_mode=1"
 		uci -q set "upnpd.$_upnp_sec.internal_iface=lan"
 		uci -q commit upnpd
 	fi
-	[ -x /etc/init.d/miniupnpd ] && /etc/init.d/miniupnpd disable 2>/dev/null
+	[ -x /etc/init.d/miniupnpd ] && /etc/init.d/miniupnpd enable 2>/dev/null
 
 	if [ -f /etc/config/dropbear ]; then
 		for _sec in $(uci -q show dropbear 2>/dev/null | sed -n "s/^dropbear\.\([^.=]*\)=dropbear$/\1/p"); do

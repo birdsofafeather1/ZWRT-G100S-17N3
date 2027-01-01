@@ -772,6 +772,7 @@ pub fn dump_mtd_partition(ctx: &SysCtx, kind: &str, out_abs: &str) -> Result<Str
                 "GN25L95_datas",
                 "GN25L95-datas",
                 "wlan",
+                "wlan_ext",
                 "usercfg",
                 "parameter tags",
             ] {

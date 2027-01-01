@@ -35,7 +35,7 @@ const PROTECTED_CORE_SERVICES: [&str; 5] = [
 /// Common optional (non-core) plugins exposed with live `/proc` running state,
 /// real `VmRSS` memory footprint, and atomic `on`/`off` UCI+init.d switch semantics.
 /// Multiple entries sharing one service name (e.g. `prplmesh`) sum their child daemon RSS.
-const OPTIONAL_PLUGIN_PROCS: [(&str, &str); 15] = [
+const OPTIONAL_PLUGIN_PROCS: [(&str, &str); 17] = [
     ("ddnsto", "ddnstod"),
     ("ttyd", "ttyd"),
     ("swanctl", "charon"),
@@ -51,6 +51,8 @@ const OPTIONAL_PLUGIN_PROCS: [(&str, &str); 15] = [
     ("sqm-npu", "sqm-npu-autorate"),
     ("g100s-lowlat", "zte-lowlat"),
     ("ddns", "dynamic_dns_updater"),
+    ("airconnect", "airupnp"),
+    ("airconnect", "aircast"),
 ];
 
 fn parse_proc_vm_rss_kb(status_text: &str) -> u64 {
@@ -363,6 +365,12 @@ fn sync_optional_plugin_uci_live(name: &str, turn_on: bool) {
                 let _ = run_uci_cmd(&["commit", "ksmbd"]);
             }
         }
+        "airconnect" => {
+            if Path::new("/etc/config/airconnect").exists() {
+                let _ = uci_set("airconnect.global.enabled", val);
+                let _ = run_uci_cmd(&["commit", "airconnect"]);
+            }
+        }
         "zmeshd" => {
             if turn_on {
                 if Path::new("/etc/config/prplmesh").exists() {
@@ -649,7 +657,7 @@ fn apply_optional_plugin_action_live(
                 let _ = crate::live_hw::run_cmd_capture_timeout(script_str, &["enable"], 8000);
                 let start_verb = if matches!(
                     name,
-                    "ddnsto" | "ksmbd" | "miniupnpd" | "zmeshd" | "prplmesh"
+                    "ddnsto" | "ksmbd" | "miniupnpd" | "zmeshd" | "prplmesh" | "airconnect"
                 ) {
                     "restart"
                 } else {
@@ -764,6 +772,11 @@ fn build_system_services_json(
                 rc_enabled
                     && read_uci_opt_bool(sysroot, "/etc/config/ksmbd", "globals", "enabled")
                         .unwrap_or(true)
+            }
+            "airconnect" => {
+                rc_enabled
+                    && read_uci_opt_bool(sysroot, "/etc/config/airconnect", "airconnect", "enabled")
+                        .unwrap_or(false)
             }
             "zmeshd" => {
                 rc_enabled
@@ -890,6 +903,7 @@ pub fn handle_system_service_action(
             | "prplmesh"
             | "ksmbd"
             | "miniupnpd"
+            | "airconnect"
     );
     let live = is_live_openwrt_sysroot(sysroot);
     let (exit_code, status_str, output) = if live {

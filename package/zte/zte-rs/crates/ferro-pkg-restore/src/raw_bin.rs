@@ -158,7 +158,7 @@ pub fn verify_and_repair_raw_assets(
     for entry in &mut state.raw_binaries {
         match entry.status.as_str() {
             "skipped" => {
-                if entry.id == "lucky" {
+                if matches!(entry.id.as_str(), "lucky" | "openlist" | "ddnsto") {
                     entry.status = "needs_manual_upload".to_string();
                 } else if entry.id == "mihomo" {
                     outcome.needs_mihomo_recovery = true;

@@ -90,7 +90,7 @@ function openWanModeModal(ctx, target, wm, onReload) {
     : filtered;
   let bPort = avail.includes(wm.bridge_port) ? wm.bridge_port : (avail[0] || '');
   let bVlan = wm.bridge_vlan_mode === 'passthrough' ? 'passthrough' : 'untag';
-  const lanIp = wm.lan_ip || '192.168.10.1', errHost = h('div', null);
+  const lanIp = wm.lan_ip || '192.168.8.1', errHost = h('div', null);
   const body = h('div', { class: 'stack', style: { gap: '12px' } }, errHost);
 
   if (toBr) {
@@ -138,7 +138,7 @@ function openLineModal(ctx, { mode, line, physPorts, existingIds, onSaved }) {
   const initProto = PROTOS.some(([v]) => v === line?.proto) ? line.proto : 'pppoe';
   const nameIn = mkIn(isEdit ? line.logical_wan_id : nextLineName(existingIds), '如 wan2', isEdit || dis);
   const protoSel = renderSelect(PROTOS, initProto, { disabled: dis });
-  const devIn = mkIn(initDev.base, 'pon / lan5 / usb0', dis);
+  const devIn = mkIn(initDev.base, (physPorts && physPorts.length ? physPorts.slice(0, 3).join(' / ') : 'pon / lan1'), dis);
   const vlanIn = mkIn(initDev.vlan > 0 ? initDev.vlan : '', '0 或留空无 VLAN', dis, { type: 'number', min: 0, max: 4094 });
   const metricIn = mkIn(isEdit ? (line.metric ?? '') : Math.max(10, (existingIds.length + 1) * 10), '留空使用默认', dis, { type: 'number', min: 0, max: 65535 });
   const userIn = mkIn(line?.username || '', '运营商宽带账号', dis);

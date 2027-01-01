@@ -189,8 +189,8 @@ const isDns = (raw) => {
 };
 const isLease = (s) => { const t = lo(s); if (t === 'infinite') return true; const m = t.match(/^(\d+)([smhdw])?$/); return Boolean(m && Number(m[1]) > 0); };
 const fmtRem = (e) => { if (e === 0 || e === '0') return '永久有效'; const n = Number(e || 0); if (!n) return '--'; const d = n - Math.floor(Date.now() / 1000); return d <= 0 ? '已过期' : fmtDuration(d); };
-const pfx = (ip) => (isV4(ip) ? ip : '192.168.10.1').replace(/\.\d+$/, '');
-const poolRng = (ip, s, l) => { const a = Number(s || 100), b = Number(l || 150), n = (v4U(isV4(ip) ? ip : '192.168.10.1') & 0xffffff00) >>> 0; return a > 0 && b > 0 ? `${uV4(n + Math.min(254, a))} – ${uV4(n + Math.min(254, a + b - 1))}` : `${pfx(ip)}.x`; };
+const pfx = (ip) => (isV4(ip) ? ip : '192.168.8.1').replace(/\.\d+$/, '');
+const poolRng = (ip, s, l) => { const a = Number(s || 100), b = Number(l || 150), n = (v4U(isV4(ip) ? ip : '192.168.8.1') & 0xffffff00) >>> 0; return a > 0 && b > 0 ? `${uV4(n + Math.min(254, a))} – ${uV4(n + Math.min(254, a + b - 1))}` : `${pfx(ip)}.x`; };
 const getMacs = (e) => (arr(e?.macs).length ? e.macs : tr(e?.mac).split(/[\s,]+/)).map(up).filter(Boolean);
 const isWhole = (d) => lo(d?.type) === 'disk' || /^\/dev\/(sd[a-z]|nvme\d+n\d+|mmcblk\d+)$/.test(tr(d?.device));
 const smartDev = (s) => (tr(s).match(/^(\/dev\/(?:sd[a-z]|nvme\d+n\d+))/) || [])[1] || '';
@@ -305,7 +305,7 @@ export async function openClientBinding(c, device, { draft, onDone, active }) {
 
 async function renderDhcp(c, rel, vs) {
   const d = await c.api.get(API.dhcp), pools = arr(d.pools), leases = arr(d.leases), statics = arr(d.static_leases), neighs = arr(d.neighbors);
-  const lanIp = isV4(d.lan_ip) ? d.lan_ip : '192.168.10.1', pf = pfx(lanIp);
+  const lanIp = isV4(d.lan_ip) ? d.lan_ip : '192.168.8.1', pf = pfx(lanIp);
   const bindings = staticBindings(c, d, rel);
   const pFl = (r) => (Array.isArray(r) ? r : tr(r).split(/[\s,]+/)).map(tr).filter(Boolean);
   const isWan = (p) => /^wan/i.test(tr(p?.interface || p?.name));
@@ -606,7 +606,7 @@ async function renderLan(c, rel, vs) {
 
   function openLan() {
     if (!gW(c) || !lan) return;
-    const ipI = inp(lan.ipaddr, '192.168.10.1'), mI = inp(lan.netmask || '255.255.255.0', '255.255.255.0');
+    const ipI = inp(lan.ipaddr, '192.168.8.1'), mI = inp(lan.netmask || '255.255.255.0', '255.255.255.0');
     const v6S = so([['60', '/60'], ['64', '/64'], ['56', '/56'], ['48', '/48'], ['62', '/62'], ['disabled', '禁用']], ip6 || 'disabled', null, (v) => `/${v}`);
     let nIp = lan.ipaddr;
     const sv = mSave(c, '保存并应用', () => {
@@ -1144,7 +1144,7 @@ async function renderStorage(c, rel, vs) {
     if (!sOk) return errC('本地磁盘与 SMB 共享', d, rel);
     const enC = chk(kEn, { disabled: rep, 'data-mutates-hw': 'true' }), dis = { disabled: rep };
     const wgI = inp(k.workgroup || 'WORKGROUP', 'WORKGROUP', dis), snI = inp(k.name || 'FerroOS', 'FerroOS', dis), dsI = inp(k.description || '', 'FerroOS File Share', dis, 'input'), ifI = inp(k.interface || 'lan', 'lan', dis);
-    const svB = aBtn(c, '保存服务设置', null, { type: 'submit', cls: PRI }), host = loc().hostname || '192.168.10.1';
+    const svB = aBtn(c, '保存服务设置', null, { type: 'submit', cls: PRI }), host = loc().hostname || '192.168.8.1';
     const gForm = h('form', {
       class: 'stack',
       onSubmit: async (ev) => {
@@ -1357,7 +1357,7 @@ async function renderTools(c, rel) {
   paintQ(); paintR();
 
   const ty = info.ttyd || {}, tCfg = ty.configured !== false, tP = String(ty.port || '7681'), tRun = ty.running === true, L = loc();
-  const isHttps = L.protocol === 'https:', tPr = isHttps && ty.ssl ? 'https:' : 'http:', host = L.hostname || lanIp || '192.168.10.1', tUrl = `${tPr}//${host}:${tP}/`;
+  const isHttps = L.protocol === 'https:', tPr = isHttps && ty.ssl ? 'https:' : 'http:', host = L.hostname || lanIp || '192.168.8.1', tUrl = `${tPr}//${host}:${tP}/`;
   const ctlT = (a, lb) => busy(c, () => post(c, `/api/system/services/ttyd/${a}`, {}, { ok: `命令行终端已${lb}`, to: LTO, rel }));
   const openWin = (u, opt) => typeof window !== 'undefined' && typeof window.open === 'function' ? window.open(u, '_blank', opt) : null;
 

@@ -86,8 +86,8 @@ fn sys_opt(env: &Env, key: &str) -> Option<String> {
 }
 
 /// S03 — `onu_lan_fresh_defaults` (STRICT FRESH-ONLY):
-/// Sets `192.168.100.1` on G100S-17N3 / ZXEN-G100S-17N3 (`192.168.1.1` on G100P) and
-/// `br-lan.vlan_filtering=0` ONLY on fresh installs with untouched default LAN config.
+/// Sets `192.168.8.1` across FerroOS ZTE ONU boards and `br-lan.vlan_filtering=0`
+/// ONLY on fresh installs with untouched default LAN config.
 /// NEVER modifies custom `lan.ipaddr` or `proto != static`.
 pub fn step_s03_onu_lan_fresh_defaults(env: &Env, is_upgrade: bool) -> Result<(), String> {
     if is_upgrade
@@ -117,15 +117,14 @@ pub fn step_s03_onu_lan_fresh_defaults(env: &Env, is_upgrade: bool) -> Result<()
         return Ok(());
     }
     let ipaddr = net.get("lan", "ipaddr").unwrap_or("");
-    if !matches!(ipaddr, "" | "192.168.1.1" | "192.168.1.1/24") {
+    if !matches!(
+        ipaddr,
+        "" | "192.168.1.1" | "192.168.1.1/24" | "192.168.8.1" | "192.168.8.1/24"
+    ) {
         return Ok(());
     }
 
-    let target_ip = if env.is_g100s_lan_100() {
-        "192.168.100.1"
-    } else {
-        "192.168.1.1"
-    };
+    let target_ip = "192.168.8.1";
     let safe_net = env.exists("/proc/device-tree/chosen/zte,sg351-safe-network")
         || env.exists("/proc/device-tree/chosen/zte,onu-safe-network");
 
@@ -451,6 +450,10 @@ pub fn step_s06_cpufreq_v40_policy(env: &Env) -> Result<(), String> {
     let safe_max = env.cpu_safe_max_khz();
     let safe_max_str = safe_max.to_string();
     let default_min = env.cpu_default_min_khz();
+
+    if env.is_zx279132_board() && min == "688128" {
+        cf.set("@cpufreq[0]", "minfreq", default_min);
+    }
 
     if gov.is_empty() || gov == "schedutil" {
         cf.set("@cpufreq[0]", "governor", "performance");
@@ -778,7 +781,28 @@ pub fn step_s07_idle_services_and_mem_slim(env: &Env) -> Result<(), String> {
             env.service_disable("ksmbd", true);
         }
 
-        // miniupnpd
+        // miniupnpd: default ON with secure_mode=1 on FerroOS ONU boards
+        if env.exists("/etc/config/upnpd") {
+            if let Ok(mut upnp) = env.load_uci("upnpd") {
+                let sec = if upnp.resolve_section("config").is_some() {
+                    Some("config".to_string())
+                } else if upnp.resolve_section("@upnpd[0]").is_some() {
+                    Some("@upnpd[0]".to_string())
+                } else {
+                    None
+                };
+                if let Some(s) = sec {
+                    let cur = upnp.get(&s, "enabled").unwrap_or("").trim().to_string();
+                    if cur.is_empty() {
+                        upnp.set(&s, "enabled", "1");
+                    }
+                    if upnp.get(&s, "secure_mode").unwrap_or("").is_empty() {
+                        upnp.set(&s, "secure_mode", "1");
+                    }
+                    let _ = upnp.save_if_dirty();
+                }
+            }
+        }
         let upnp_en = env
             .load_uci("upnpd")
             .ok()
@@ -1076,11 +1100,16 @@ pub fn step_s08_zmesh_and_fttr_bridge(env: &Env) -> Result<(), String> {
             || env.exists("/proc/device-tree/soc/ethernet@19000000/zte,companion-fttr");
     let fttr_init_done = sys_opt(env, "zte_fttr_bridge_init").as_deref() == Some("1");
     if has_fttr_dt && !fttr_init_done {
-        let auto_bridge = env
-            .load_uci("zte_fttr")
-            .ok()
-            .and_then(|f| f.get("global", "auto_bridge").map(str::to_string));
-        if auto_bridge.as_deref() != Some("0") && env.exists("/etc/config/network") {
+        let fttr_cfg = env.load_uci("zte_fttr").ok();
+        let fttr_en = fttr_cfg
+            .as_ref()
+            .and_then(|f| f.get("global", "enabled"))
+            .is_some_and(|v| v == "1");
+        let auto_bridge = fttr_cfg
+            .as_ref()
+            .and_then(|f| f.get("global", "auto_bridge"))
+            .is_some_and(|v| v == "1");
+        if (fttr_en || auto_bridge) && env.exists("/etc/config/network") {
             let mut net = env
                 .load_uci("network")
                 .map_err(|e| format!("S08 load network failed: {e}"))?;

@@ -91,8 +91,9 @@ config wifi-iface 'default_radio{i}'
             assert "background_radar" not in (cfg / "wireless").read_text()
             for idx in (0, 1):
                 assert get(f"wireless.default_radio{idx}.disabled") == "0"
-                assert get(f"wireless.default_radio{idx}.ssid") == "ZWRT"
-                assert get(f"wireless.default_radio{idx}.encryption") == "none"
+                assert get(f"wireless.default_radio{idx}.ssid") == "FerroOS"
+                assert get(f"wireless.default_radio{idx}.encryption") == "psk2+ccmp"
+                assert get(f"wireless.default_radio{idx}.key") == "12345678"
             for key, val in {**expected_lowlat, **expected_ap}.items():
                 assert get(key) == val, f"{board}: {key}"
             for key in forbidden_lowlat:
@@ -119,7 +120,7 @@ config wifi-iface 'default_radio{i}'
             (cfg / "wireless").write_text(modified)
             run()
             assert get("wireless.radio1.htmode") == "EHT80", field
-            assert get("wireless.default_radio1.ssid") != "ZWRT", field
+            assert get("wireless.default_radio1.ssid") != "FerroOS", field
             for key, val in expected_lowlat.items():
                 assert get(key) == val, f"{field}: {key}"
             for key in forbidden_lowlat:

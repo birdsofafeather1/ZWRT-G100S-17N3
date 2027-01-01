@@ -46,3 +46,9 @@
 /etc/adguardhome/AdGuardHome.yaml
 /etc/mosdns/config.yaml
 /etc/alist/config.json
+/etc/openlist/
+/etc/config/openlist
+/etc/config/airconnect
+/etc/airconnect/
+/etc/config/dae
+/etc/dae/

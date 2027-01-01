@@ -289,6 +289,17 @@ pub fn normalize_board(raw: &str) -> String {
         "zte,g7615a" | "zte_g7615a" | "zte,zxhn-g7615a" | "zte_zxhn-g7615a" => {
             "zte,g7615a".to_string()
         }
+        "zte,f7005tv3" | "zte_f7005tv3" | "zte,zxhn-f7005tv3" | "zte_zxhn-f7005tv3" => {
+            "zte,f7005tv3".to_string()
+        }
+        "skyworth,sk-d840n" | "skyworth_sk-d840n" | "sk-d840n" | "sk-d840" => {
+            "skyworth,sk-d840n".to_string()
+        }
+        "star,sg350h"
+        | "star_sg350h"
+        | "zte,sg351-sg350-v1.1"
+        | "zte,zxslc-sg351-sg350-v1_1"
+        | "sg350h" => "star,sg350h".to_string(),
         other => other.to_string(),
     }
 }
@@ -376,8 +387,28 @@ pub fn detect_hw_compat_version(sysroot: &Path) -> Option<String> {
     }
     let mtd_text = fs::read_to_string(resolve_sysroot(sysroot, "/proc/mtd")).ok()?;
     let parts = parse_proc_mtd(&mtd_text);
-    let k = parts.iter().find(|p| p.name == "kernel")?;
     let rescue = parts.iter().find(|p| p.name == "rescue");
+
+    if matches!(board.as_str(), "skyworth,sk-d840n" | "star,sg350h") {
+        let k1 = parts.iter().find(|p| p.name == "kernel1")?;
+        let u = parts.iter().find(|p| p.name == "ubi")?;
+        let peb_ok =
+            k1.erasesize == u.erasesize && matches!(k1.erasesize, 0x20000 | 0x40000 | 0x80000);
+        let k_ok = k1.size == 0x0200_0000;
+        let expected_ubi = if board == "skyworth,sk-d840n" {
+            0x0c40_0000u64 // 196 MiB concat
+        } else {
+            0x0d30_0000u64 // 211 MiB concat
+        };
+        let offsets_ok = match read_mtd_offset(sysroot, &k1.dev) {
+            Some(ko) => ko == 0x0220_0000,
+            None => true,
+        };
+        return (rescue.is_none() && peb_ok && k_ok && offsets_ok && u.size == expected_ubi)
+            .then(|| "1.0".to_string());
+    }
+
+    let k = parts.iter().find(|p| p.name == "kernel")?;
 
     if matches!(board.as_str(), "zte,g7615" | "zte,g7615a") {
         let r = parts.iter().find(|p| p.name == "rootfs")?;
@@ -460,7 +491,7 @@ pub fn detect_hw_compat_version(sysroot: &Path) -> Option<String> {
                 None
             }
         }
-        "zte,g7615v2" => {
+        "zte,g7615v2" | "zte,f7005tv3" => {
             let offsets_ok = match (
                 read_mtd_offset(sysroot, &k.dev),
                 read_mtd_offset(sysroot, &u.dev),

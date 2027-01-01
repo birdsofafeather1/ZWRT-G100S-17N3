@@ -5,7 +5,7 @@
 Emits `zwrt-ota-manifest/v1` JSON that is 100% backward-compatible with
 deployed `zte-ota` routers (`OtaManifest::parse` in `package/zte/zte-rs/crates/zte-ota/src/json.rs`)
 while covering all FerroOS hardware platforms:
-  - ZTE ZX279133 (`single_ubi_no_rescue` / `single_ubi_with_rescue`, `.bin`)
+  - ZTE ZX279133 (`single_ubi_no_rescue` / `single_ubi_with_rescue` / `zxboot_concat_ubi`, `.bin`)
   - ZTE ZX279132 (`syzygy_dual_ubi_104m`, `.bin`, Syzygy anti-brick guard)
   - Realtek Taurus (`fitblk_single_ubi`, `*-sysupgrade.itb` strictly < 48 MiB)
   - MediaTek Filogic (`fit_sysupgrade` `.itb`, `emmc_gpt` `.bin`, `nand_sysupgrade` `.bin`)
@@ -169,6 +169,33 @@ BOARD_REGISTRY: dict[str, BoardSpec] = {
         board="zte,f7615tv3",
         platform="zte_zx279133",
         flash_topology="single_ubi_no_rescue",
+        image_format="sysupgrade_bin",
+        arch="aarch64",
+        allowed_compat=("1.0",),
+        support_tier="community",
+    ),
+    "zte,f7005tv3": BoardSpec(
+        board="zte,f7005tv3",
+        platform="zte_zx279133",
+        flash_topology="single_ubi_no_rescue",
+        image_format="sysupgrade_bin",
+        arch="aarch64",
+        allowed_compat=("1.0",),
+        support_tier="community",
+    ),
+    "skyworth,sk-d840n": BoardSpec(
+        board="skyworth,sk-d840n",
+        platform="zte_zx279133",
+        flash_topology="zxboot_concat_ubi",
+        image_format="sysupgrade_bin",
+        arch="aarch64",
+        allowed_compat=("1.0",),
+        support_tier="community",
+    ),
+    "star,sg350h": BoardSpec(
+        board="star,sg350h",
+        platform="zte_zx279133",
+        flash_topology="zxboot_concat_ubi",
         image_format="sysupgrade_bin",
         arch="aarch64",
         allowed_compat=("1.0",),
@@ -446,8 +473,19 @@ BOARD_ALIASES: dict[str, str] = {
     "zte,zxhn-f7015tv3": "zte,f7015tv3",
     "zte_f7715tv3": "zte,f7715tv3",
     "zte_g7615v2": "zte,g7615v2",
+    "zte,zxhn-g7615v2": "zte,g7615v2",
+    "zte_zxhn-g7615v2": "zte,g7615v2",
     "zte_g7615av5": "zte,g7615av5",
     "zte_f7615tv3": "zte,f7615tv3",
+    "zte_f7005tv3": "zte,f7005tv3",
+    "zte,zxhn-f7005tv3": "zte,f7005tv3",
+    "zte_zxhn-f7005tv3": "zte,f7005tv3",
+    "skyworth_sk-d840n": "skyworth,sk-d840n",
+    "star_sg350h": "star,sg350h",
+    "zte,sg351-sg350-v1.1": "star,sg350h",
+    "zte_sg351-sg350-v1.1": "star,sg350h",
+    "zte,zxslc-sg351-sg350-v1_1": "star,sg350h",
+    "zte_zxslc-sg351-sg350-v1_1": "star,sg350h",
     # ZTE ZX279132 (strictly excluding zte,g7615-cmcc and zte,hx5-fm1pro!)
     "zte_g7615": "zte,g7615",
     "zte,g7615-cu": "zte,g7615",

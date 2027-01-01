@@ -34,7 +34,7 @@ const SENTINELS = [
   ['硬件加密回退', '加密回退', 'warn'],
   ['计数器重置', '计数重置', 'info'],
 ];
-const NO_ZX = new Set(['f7715tv3', 'g7615v2']);
+const NO_ZX = new Set(['f7715tv3', 'g7615v2', 'f7005tv3', 'sk-d840n', 'sg350h', 'g7615', 'g7615a']);
 const GOV_LABEL = {
   performance: '满速性能',
   schedutil: '智能调频',
@@ -47,7 +47,15 @@ const GOV_LABEL = {
 const arr = (x) => (Array.isArray(x) ? x : []);
 const cat = (...a) => a.filter(Boolean).join(' · ') || '--';
 const chipOf = (id) =>
-  id === 'g7615v2' ? 'MT7916 (Wi-Fi 6)' : id === 'g7715v5' ? 'QCN9224 (Wi-Fi 7)' : /^(g100|f7715tv3)/.test(id) ? 'MT7993 (Wi-Fi 7)' : 'Wi-Fi 无线射频';
+  id === 'g7615v2' || id === 'g7615' || id === 'g7615a'
+    ? 'MT7916 (Wi-Fi 6)'
+    : id === 'g7715v5'
+      ? 'QCN9224 (Wi-Fi 7)'
+      : /^(g100|f7715tv3)/.test(id)
+        ? 'MT7993 (Wi-Fi 7)'
+        : /^(f7005tv3|f7015tv3|sk-d840n|sg350h)$/.test(id)
+          ? '无无线硬件'
+          : 'Wi-Fi 无线射频';
 
 const num = (...vs) => {
   for (const v of vs) {
@@ -658,7 +666,10 @@ function buildHwDiag(ctx, st, act) {
         : null
     )
   );
-  const wireless = D('dual-panel-grid grid-2', woeCard, buildSecCard(ctx, sec, errs.find((e) => e.key === 'sec')?.message || '', diag?.sec_debugfs_present));
+  const showWoe = ctx?.board?.capabilities?.wifi_woe_supported === true;
+  const wireless = showWoe
+    ? D('dual-panel-grid grid-2', woeCard, buildSecCard(ctx, sec, errs.find((e) => e.key === 'sec')?.message || '', diag?.sec_debugfs_present))
+    : buildSecCard(ctx, sec, errs.find((e) => e.key === 'sec')?.message || '', diag?.sec_debugfs_present);
 
   // Row 4: Multi-Target Latency Probe
   const probes = buildProbeCard(ctx, prb, act.onRunProbe);

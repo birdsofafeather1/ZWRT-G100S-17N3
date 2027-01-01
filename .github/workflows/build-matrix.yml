@@ -9,10 +9,10 @@ on:
     inputs:
       targets:
         description: >-
-          Comma-separated targets or presets: all, routers, x86, filogic, rockchip, zte, taurus,
+          Comma-separated targets or presets: all, routers, x86, filogic, rockchip, zte, zte-user6, taurus,
           or individual IDs (x86_64, bpi-r4, gl-mt6000, redmi-ax6000, zenwifi-bt8, gl-mt3600be,
-          nanopi-r6s, nanopi-r5s, zte-g100, zte-g7715v5, zte-f7015tv3, zte-g7615-132,
-          taurus-tyfza1, taurus-pt1500, taurus-pt1570, taurus-tyfca1)
+          nanopi-r6s, nanopi-r5s, zte-g100, zte-g7715v5, zte-f7015tv3, zte-f7005tv3, zte-g7615v2,
+          zte-g7615-132, skyworth-sk-d840n, star-sg350h, taurus-tyfza1, taurus-pt1500, taurus-pt1570, taurus-tyfca1)
         type: string
         required: true
         default: 'x86_64,bpi-r4,gl-mt6000,nanopi-r6s'
@@ -278,6 +278,36 @@ jobs:
                   "max_size_mb": 64,
                   "needs_wed_overlay": False,
               },
+              "zte-f7005tv3": {
+                  "id": "zte-f7005tv3",
+                  "name": "ZTE ZXHN F7005TV3 (ZX279133 2.5G Wired-Only)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "zte_f7005tv3",
+                  "defconfig": "configs/ferroos-f7005tv3.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*zte_f7005tv3*-sysupgrade.bin", "*zte_f7005tv3*-initramfs*.itb", "*zte_f7005tv3.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "zte-g7615v2": {
+                  "id": "zte-g7615v2",
+                  "name": "ZTE ZXHN G7615V2 / G7615V2-G-C (ZX279133 Wi-Fi 6 + FTTR)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "zte_g7615v2",
+                  "defconfig": "configs/ferroos-g7615v2.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*zte_g7615v2*-sysupgrade.bin", "*zte_g7615v2*-initramfs*.itb", "*zte_g7615v2.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
               "zte-g7615-132": {
                   "id": "zte-g7615-132",
                   "name": "ZTE ZXHN G7615 / G7615A (ZX279132 Syzygy Dual-UBI)",
@@ -289,7 +319,37 @@ jobs:
                   "profile": "zte_g7615",
                   "defconfig": "configs/ferroos-g7615-132.defconfig",
                   "rust_target": "aarch64-unknown-linux-musl",
-                  "artifact_patterns": ["*g7615*-sysupgrade.bin", "*g7615*.manifest"],
+                  "artifact_patterns": ["*zte_g7615-squashfs-sysupgrade.bin", "*zte_g7615-initramfs*.itb", "*zte_g7615.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "skyworth-sk-d840n": {
+                  "id": "skyworth-sk-d840n",
+                  "name": "Skyworth SK-D840N (ZX279133 zxboot 32M + 196M UBI)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "skyworth_sk-d840n",
+                  "defconfig": "configs/ferroos-sk-d840n.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*skyworth_sk-d840n*-sysupgrade.bin", "*skyworth_sk-d840n*-initramfs*.itb", "*skyworth_sk-d840n.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "star-sg350h": {
+                  "id": "star-sg350h",
+                  "name": "STAR SG350H (ZX279133 zxboot 32M + 211M UBI)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "star_sg350h",
+                  "defconfig": "configs/ferroos-sg350h.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*star_sg350h*-sysupgrade.bin", "*star_sg350h*-initramfs*.itb", "*star_sg350h.manifest"],
                   "max_size_mb": 64,
                   "needs_wed_overlay": False,
               },
@@ -362,7 +422,14 @@ jobs:
               "x86": ["x86_64"],
               "filogic": ["bpi-r4", "gl-mt6000", "redmi-ax6000", "zenwifi-bt8", "gl-mt3600be"],
               "rockchip": ["nanopi-r6s", "nanopi-r5s"],
-              "zte": ["zte-g100", "zte-g7715v5", "zte-f7015tv3", "zte-g7615-132"],
+              "zte": [
+                  "zte-g100", "zte-g7715v5", "zte-f7015tv3", "zte-f7005tv3",
+                  "zte-g7615v2", "zte-g7615-132", "skyworth-sk-d840n", "star-sg350h",
+              ],
+              "zte-user6": [
+                  "zte-f7005tv3", "zte-g7615v2", "zte-g7615-132",
+                  "skyworth-sk-d840n", "star-sg350h",
+              ],
               "taurus": ["taurus-tyfza1", "taurus-pt1500", "taurus-pt1570", "taurus-tyfca1"],
           }
 
@@ -607,6 +674,8 @@ jobs:
 
       - name: Compile in-tree ZTE ZX279133 / ZX279132 target
         if: env.DRY_RUN != 'true' && (matrix.target.build_mode == 'in-tree-zte' || matrix.target.build_mode == 'in-tree-zte-dual')
+        env:
+          APK_SIGNING_KEY_PEM: ${{ secrets.APK_SIGNING_KEY_PEM }}
         run: |
           set -euo pipefail
           ./scripts/feeds update -a
@@ -627,9 +696,39 @@ jobs:
             tools/g100s-17n3/prepare-dual-profile.sh "$RUNNER_TEMP/zte.config" "$RUNNER_TEMP/go.config"
             cp "$RUNNER_TEMP/zte.config" .config
           else
+            {
+              echo 'CONFIG_TARGET_ROOTFS_INITRAMFS=y'
+              echo 'CONFIG_TARGET_ROOTFS_INITRAMFS_SEPARATE=y'
+              echo 'CONFIG_TARGET_INITRAMFS_COMPRESSION_XZ=y'
+              echo 'CONFIG_USE_APK=y'
+              echo 'CONFIG_SIGNED_PACKAGES=y'
+              echo 'CONFIG_SIGNATURE_CHECK=y'
+              echo '# CONFIG_BUILDBOT is not set'
+              echo '# CONFIG_ALL_KMODS is not set'
+              echo '# CONFIG_PACKAGE_kmod-tun is not set'
+            } >> "$RUNNER_TEMP/go.config"
             cat "$DEFCONFIG_PATH" "$RUNNER_TEMP/go.config" > .config
           fi
           make defconfig
+
+          umask 077
+          signer_dir="$RUNNER_TEMP/apk-signer-${TARGET_ID}"
+          mkdir -p "$signer_dir"
+          export BUILD_KEY_APK_SEC="$signer_dir/private-key.pem"
+          if [[ -n "$APK_SIGNING_KEY_PEM" ]]; then
+            printf '%s\n' "$APK_SIGNING_KEY_PEM" > "$BUILD_KEY_APK_SEC"
+            unset APK_SIGNING_KEY_PEM
+            echo "Using repository secret APK_SIGNING_KEY_PEM"
+          else
+            openssl ecparam -name prime256v1 -genkey -noout -out "$BUILD_KEY_APK_SEC"
+            echo "Generated ephemeral EC P-256 APK signing key for $TARGET_ID"
+          fi
+          openssl ec -check -noout -in "$BUILD_KEY_APK_SEC" </dev/null >/dev/null
+          openssl pkey -in "$BUILD_KEY_APK_SEC" -pubout -out public-key.pem </dev/null 2>/dev/null
+          chmod 644 public-key.pem
+          cp "$BUILD_KEY_APK_SEC" "$PWD/private-key.pem"
+          chmod 600 "$PWD/private-key.pem"
+          trap 'rm -f -- "$BUILD_KEY_APK_SEC" "$PWD/private-key.pem"' EXIT
 
           jobs="$(nproc)"
           if (( jobs > 4 )); then jobs=4; fi
@@ -638,7 +737,77 @@ jobs:
           if (( jobs < 1 )); then jobs=1; fi
 
           make -j"$jobs" download
-          make -j"$jobs" ZWRT_BUILD_ID="$BUILD_ID" || make -j1 ZWRT_BUILD_ID="$BUILD_ID" V=s
+          make -j"$jobs" ZWRT_BUILD_ID="$BUILD_ID" BUILD_KEY_APK_SEC="$BUILD_KEY_APK_SEC" || \
+            make -j1 ZWRT_BUILD_ID="$BUILD_ID" BUILD_KEY_APK_SEC="$BUILD_KEY_APK_SEC" V=s
+          rm -f -- "$BUILD_KEY_APK_SEC" "$PWD/private-key.pem"
+
+          if [[ "$BUILD_MODE" == "in-tree-zte" ]]; then
+            python3 - <<'PY'
+            import os
+            from pathlib import Path
+            import struct
+            import sys
+            import tarfile
+
+            profile = os.environ["DEVICE_PROFILE"]
+            out_dir = Path("bin/targets/zte/zx279133")
+            matches = sorted(out_dir.glob(f"*{profile}-squashfs-sysupgrade.bin"))
+            if not matches:
+                print(f"::error::No sysupgrade image matching *{profile}-squashfs-sysupgrade.bin in {out_dir}", file=sys.stderr)
+                sys.exit(1)
+            sysup = matches[0]
+
+            LIMITS = {
+                "zte_g7615": (12_058_624, "fit"),
+                "zte_g7615v2": (15_728_640, "fit"),
+                "zte_f7015tv3": (15_728_640, "fit"),
+                "zte_g7715v5": (15_728_640, "fit"),
+                "zte_f7005tv3": (16_252_928, "fit"),
+                "skyworth_sk-d840n": (33_030_144, "zxboot"),
+                "star_sg350h": (33_030_144, "zxboot"),
+            }
+            if profile in LIMITS:
+                cap_bytes, kind = LIMITS[profile]
+                with tarfile.open(sysup, "r:*") as tf:
+                    km = next((m for m in tf.getmembers() if m.name.endswith("/kernel")), None)
+                    if km is None:
+                        print(f"::error::Missing */kernel inside {sysup}", file=sys.stderr)
+                        sys.exit(1)
+                    if not (0 < km.size <= cap_bytes):
+                        print(f"::error::Kernel size {km.size} B exceeds {cap_bytes} B limit for {profile}", file=sys.stderr)
+                        sys.exit(1)
+                    kf = tf.extractfile(km)
+                    assert kf is not None
+                    hdr = kf.read(484)
+                if kind == "fit":
+                    if hdr[:4] != b"\xd0\x0d\xfe\xed":
+                        print(f"::error::Expected FDT magic 0xd00dfeed for {profile} kernel, got {hdr[:4].hex()}", file=sys.stderr)
+                        sys.exit(1)
+                else:
+                    if len(hdr) < 484 or hdr[:4] != b"\x99\x99\x99\x99":
+                        print(f"::error::Expected zxboot 0x99999999 header for {profile}, got {hdr[:4].hex()}", file=sys.stderr)
+                        sys.exit(1)
+                    rootfs_size = struct.unpack_from("<I", hdr, 108)[0]
+                    if rootfs_size != 0:
+                        print(f"::error::Expected rootfs_size=0 at offset 108 for {profile}, got {rootfs_size}", file=sys.stderr)
+                        sys.exit(1)
+                    if hdr[480:484] != b"\xd0\x0d\xfe\xed":
+                        print(f"::error::Expected FDT magic 0xd00dfeed at offset 480 for {profile}, got {hdr[480:484].hex()}", file=sys.stderr)
+                        sys.exit(1)
+                print(f"OK: {profile} inner kernel verified ({km.size} B <= {cap_bytes} B, kind={kind})")
+            PY
+
+            if [[ "$TARGET_ID" == "zte-g7615v2" ]]; then
+              ldir="$(ls -d build_dir/target-aarch64_cortex-a53_musl/linux-zte_zx279133/linux-* | head -n 1)"
+              "$ldir/scripts/dtc/dtc" -I dtb -O dts "$ldir/arch/arm64/boot/dts/zte/zx279133-zte-g7615v2.dtb" 2>/dev/null > "$RUNNER_TEMP/g7615v2-final.dts"
+              sysup="$(ls bin/targets/zte/zx279133/*zte_g7615v2-squashfs-sysupgrade.bin | head -n 1)"
+              ./staging_dir/host/bin/fwtool -i "$RUNNER_TEMP/g7615v2-meta.json" "$sysup"
+              python3 tools/g7615v2/verify_artifact.py \
+                --dts "$RUNNER_TEMP/g7615v2-final.dts" \
+                --meta "$RUNNER_TEMP/g7615v2-meta.json" \
+                --sysupgrade "$sysup"
+            fi
+          fi
           echo "OUT_DIR=$PWD/bin/targets/zte/zx279133" >> "$GITHUB_ENV"
 
       - name: Stage organized artifacts, enforce size caps & generate SHA256SUMS.txt

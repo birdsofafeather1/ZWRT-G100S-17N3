@@ -14,6 +14,9 @@ use crate::sysinfo::normalize_board;
 
 const FIT_HARD_LIMIT_BYTES: u64 = 15 * 1024 * 1024; // 15_728_640
 const SYZYGY_FIT_HARD_LIMIT_BYTES: u64 = 11 * 1024 * 1024 + 512 * 1024; // 12_058_624 (11.5 MiB)
+const ZXBOOT_FIT_HARD_LIMIT_BYTES: u64 = 31 * 1024 * 1024 + 512 * 1024; // 32_256 KiB (31.5 MiB)
+const ZXBOOT_HDR_SIZE: usize = 480;
+const ZXBOOT_HDR_MAGIC: [u8; 4] = [0x99, 0x99, 0x99, 0x99];
 const MAGIC_FIT: [u8; 4] = [0xd0, 0x0d, 0xfe, 0xed];
 const MAGIC_SQUASHFS: [u8; 4] = [0x68, 0x73, 0x71, 0x73];
 const MAGIC_UBI: [u8; 4] = [0x55, 0x42, 0x49, 0x23]; // "UBI#" for Syzygy ubinize-rootfs-tar
@@ -27,9 +30,17 @@ fn is_syzygy_dual_ubi_board(board: Option<&str>) -> bool {
         .is_some_and(|b| matches!(b.as_str(), "zte,g7615" | "zte,g7615a"))
 }
 
+fn is_zxboot_concat_ubi_board(board: Option<&str>) -> bool {
+    board
+        .map(normalize_board)
+        .is_some_and(|b| matches!(b.as_str(), "skyworth,sk-d840n" | "star,sg350h"))
+}
+
 fn fit_hard_limit_for_board(board: Option<&str>) -> u64 {
     if is_syzygy_dual_ubi_board(board) {
         SYZYGY_FIT_HARD_LIMIT_BYTES
+    } else if is_zxboot_concat_ubi_board(board) {
+        ZXBOOT_FIT_HARD_LIMIT_BYTES
     } else {
         FIT_HARD_LIMIT_BYTES
     }
@@ -41,10 +52,13 @@ fn expected_board_dir(board: &str) -> Result<String, String> {
         "zte,g100p-17n3-256m" => Ok("zte_g100p-17n3-256m".to_string()),
         "zte,g100p-17n6" => Ok("zte_g100p-17n6".to_string()),
         "zte,g100s-17n3" => Ok("zte_g100s-17n3".to_string()),
+        "zte,f7005tv3" => Ok("zte_f7005tv3".to_string()),
         "zte,g7615" => Ok("zte_g7615".to_string()),
         "zte,g7615a" => Ok("zte_g7615a".to_string()),
         "zte,g7615v2" => Ok("zte_g7615v2".to_string()),
         "zte,g7715v5" => Ok("zte_g7715v5".to_string()),
+        "skyworth,sk-d840n" => Ok("skyworth_sk-d840n".to_string()),
+        "star,sg350h" => Ok("star_sg350h".to_string()),
         other => Ok(other.replace(',', "_")),
     }
 }
@@ -71,6 +85,7 @@ pub fn inspect_image_impl(
 
     let fit_limit = fit_hard_limit_for_board(board);
     let allow_ubi_root = is_syzygy_dual_ubi_board(board);
+    let allow_zxboot_kernel = is_zxboot_concat_ubi_board(board);
     let expected_prefix = match board {
         Some(b) if !b.trim().is_empty() => Some(format!("sysupgrade-{}/", expected_board_dir(b)?)),
         _ => None,
@@ -176,11 +191,32 @@ pub fn inspect_image_impl(
                     ));
                 }
                 let out_path = extract_dir.map(|d| d.join("kernel"));
-                let (magic, sha) = stream_hash_and_maybe_write(&mut entry, size, out_path.as_deref())?;
-                if magic != MAGIC_FIT {
+                let (head, sha) = stream_hash_and_maybe_write(&mut entry, size, out_path.as_deref())?;
+                let magic_ok = if head[..4] == MAGIC_FIT {
+                    true
+                } else if allow_zxboot_kernel
+                    && head.len() >= ZXBOOT_HDR_SIZE + 4
+                    && head[..4] == ZXBOOT_HDR_MAGIC
+                    && head[ZXBOOT_HDR_SIZE..ZXBOOT_HDR_SIZE + 4] == MAGIC_FIT
+                {
+                    let rootfs_size = u32::from_le_bytes([head[108], head[109], head[110], head[111]]);
+                    if rootfs_size != 0 {
+                        return Err(format!(
+                            "zxboot kernel1 header rootfs_size must be 0, got {rootfs_size}"
+                        ));
+                    }
+                    true
+                } else {
+                    false
+                };
+                if !magic_ok {
                     return Err(format!(
-                        "invalid kernel magic {:02x}{:02x}{:02x}{:02x} (expected d00dfeed)",
-                        magic[0], magic[1], magic[2], magic[3]
+                        "invalid kernel magic {:02x}{:02x}{:02x}{:02x} (expected d00dfeed{})",
+                        head[0],
+                        head[1],
+                        head[2],
+                        head[3],
+                        if allow_zxboot_kernel { " or 99999999+480B+d00dfeed" } else { "" }
                     ));
                 }
                 kernel_size = Some(size);
@@ -191,15 +227,15 @@ pub fn inspect_image_impl(
                     return Err("root image is empty".to_string());
                 }
                 let out_path = extract_dir.map(|d| d.join("root"));
-                let (magic, sha) = stream_hash_and_maybe_write(&mut entry, size, out_path.as_deref())?;
-                let magic_ok = magic == MAGIC_SQUASHFS || (allow_ubi_root && magic == MAGIC_UBI);
+                let (head, sha) = stream_hash_and_maybe_write(&mut entry, size, out_path.as_deref())?;
+                let magic_ok = head[..4] == MAGIC_SQUASHFS || (allow_ubi_root && head[..4] == MAGIC_UBI);
                 if !magic_ok {
                     return Err(format!(
                         "invalid root magic {:02x}{:02x}{:02x}{:02x} (expected 68737173{})",
-                        magic[0],
-                        magic[1],
-                        magic[2],
-                        magic[3],
+                        head[0],
+                        head[1],
+                        head[2],
+                        head[3],
                         if allow_ubi_root { " or 55424923" } else { "" }
                     ));
                 }
@@ -296,7 +332,8 @@ fn stream_hash_and_maybe_write<R: Read>(
     reader: &mut R,
     expected_size: u64,
     out_path: Option<&Path>,
-) -> Result<([u8; 4], String), String> {
+) -> Result<(Vec<u8>, String), String> {
+    const HEAD_CAP: usize = ZXBOOT_HDR_SIZE + 4;
     let mut out_file = match out_path {
         Some(p) => Some(
             File::create(p)
@@ -307,8 +344,7 @@ fn stream_hash_and_maybe_write<R: Read>(
 
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 32 * 1024];
-    let mut magic = [0u8; 4];
-    let mut magic_len = 0usize;
+    let mut head = Vec::with_capacity(HEAD_CAP);
     let mut total = 0u64;
 
     loop {
@@ -318,10 +354,9 @@ fn stream_hash_and_maybe_write<R: Read>(
         if n == 0 {
             break;
         }
-        if magic_len < 4 {
-            let take = (4 - magic_len).min(n);
-            magic[magic_len..magic_len + take].copy_from_slice(&buf[..take]);
-            magic_len += take;
+        if head.len() < HEAD_CAP {
+            let take = (HEAD_CAP - head.len()).min(n);
+            head.extend_from_slice(&buf[..take]);
         }
         hasher.update(&buf[..n]);
         if let Some(ref mut f) = out_file {
@@ -341,8 +376,8 @@ fn stream_hash_and_maybe_write<R: Read>(
             "truncated firmware payload: read {total} of {expected_size} bytes"
         ));
     }
-    if magic_len < 4 {
+    if head.len() < 4 {
         return Err(format!("firmware payload too short ({total} bytes)"));
     }
-    Ok((magic, hasher.finalize_hex()))
+    Ok((head, hasher.finalize_hex()))
 }

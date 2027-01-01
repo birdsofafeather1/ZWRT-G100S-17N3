@@ -1106,7 +1106,7 @@ function restore_network_backup(force_default_fallback, is_explicit_unbind) {
 					       access('/sys/class/net/br-lan/brif/pon'));
 			if (!keep_fttr_lan) {
 				uci.set('network', 'lan', 'proto', 'static');
-				uci.set('network', 'lan', 'ipaddr', '192.168.1.1');
+				uci.set('network', 'lan', 'ipaddr', '192.168.8.1');
 				uci.set('network', 'lan', 'netmask', '255.255.255.0');
 				uci.delete('network', 'lan', 'hostname');
 				if (uci.get('network', 'wan'))

@@ -267,7 +267,7 @@ fn apply_usteer_rom_defaults(env: &Env) {
         return;
     }
     const DEFAULTS: &[(&str, &str)] = &[
-        ("enabled", "1"),
+        ("enabled", "0"),
         ("network", "lan"),
         ("syslog", "1"),
         ("debug_level", "1"),
@@ -357,8 +357,9 @@ pub fn step_s12_wifi_mru_and_fresh_baseline(env: &Env, is_upgrade: bool) -> Resu
         let dev = w.get(iface, "device").unwrap_or("").to_string();
         let band = w.section_by_name(&dev).and_then(wifi_device_band);
         if band != Some("6g") {
-            w.set(iface, "ssid", "ZWRT");
-            w.set(iface, "encryption", "none");
+            w.set(iface, "ssid", "FerroOS");
+            w.set(iface, "encryption", "psk2+ccmp");
+            w.set(iface, "key", "12345678");
             w.set(iface, "disabled", "0");
         }
         if w.get(iface, "ieee80211k")

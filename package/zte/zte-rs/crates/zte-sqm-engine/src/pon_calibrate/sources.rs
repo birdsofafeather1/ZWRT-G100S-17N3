@@ -130,6 +130,7 @@ pub(crate) struct CalibMount {
 const CALIB_PART_GROUPS: &[&[&str]] = &[
     &["GN25L95_datas", "GN25L95-datas"],
     &["parameter tags", "parameter_tags", "tagparam"],
+    &["wlan", "wlan_ext"],
     &["usercfg"],
 ];
 

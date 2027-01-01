@@ -17,6 +17,13 @@ define Device/skyworth_sk-d840n
   DEVICE_MODEL := SK-D840N
   DEVICE_DTS := zx279133-skyworth-sk-d840n
   DEVICE_DTS_CONFIG := conf@133
+  DEVICE_COMPAT_VERSION := 1.0
+  DEVICE_COMPAT_MESSAGE := Stock zxboot kernel1 (32 MiB FIT) + 196 MiB concatenated UBI
+  DEVICE_PACKAGES := $(ZTE_ONU_BASE_PACKAGES) \
+	$(ZTE_ONU_T1_PACKAGES) \
+	$(ZTE_ONU_USB_NAS_PACKAGES) \
+	$(FERRO_IPSEC_PACKAGES) \
+	$(ZTE_ONU_MESH_PACKAGES)
   SUPPORTED_DEVICES := skyworth,sk-d840n
 endef
 TARGET_DEVICES += skyworth_sk-d840n

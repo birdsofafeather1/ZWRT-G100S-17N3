@@ -92,10 +92,17 @@ fn acquire_apk_file_lock(sysroot: Option<&Path>) -> Result<FileLock, String> {
 }
 
 fn clear_app_enabled_on_remove(sysroot: Option<&Path>, pkg: &str) {
+    if pkg == "dae" {
+        crate::app_store::restore_dae_npu_offload_on_remove(sysroot);
+    }
     let rel = match pkg {
         "frpc" => "/etc/ferro/app-frpc.json",
         "tailscale" => "/etc/ferro/app-tailscale.json",
         "lucky" => "/etc/ferro/app-lucky.json",
+        "openlist" => "/etc/ferro/app-openlist.json",
+        "ddnsto" => "/etc/ferro/app-ddnsto.json",
+        "dae" => "/etc/ferro/proxy-dae.json",
+        "airconnect" => "/etc/ferro/app-airconnect.json",
         _ => return,
     };
     let path = resolve_path(sysroot, rel);
@@ -172,6 +179,58 @@ fn is_failed_restore_item(status: PkgItemStatus) -> bool {
                     | TerminalReason::NoSpace
             )
     )
+}
+
+fn resolve_uninstall_bundle(pkg: &str) -> Vec<&'static str> {
+    match pkg {
+        "usteer" | "zte-roam-runtime" => vec!["usteer", "zte-roam-runtime"],
+        "zte-iptv-runtime" | "zte-iptv-omcproxy" | "zte-iptv-msd" => {
+            vec!["zte-iptv-runtime", "zte-iptv-omcproxy", "zte-iptv-msd"]
+        }
+        "ferro-ipsec-gw" | "strongswan" | "strongswan-charon" | "strongswan-swanctl" => {
+            vec!["ferro-ipsec-gw", "strongswan-swanctl", "strongswan-charon", "strongswan"]
+        }
+        "ddns-scripts" => vec!["ddns-scripts"],
+        "zmeshd" | "zmeshd-ir" | "zmesh-ctl" | "zmesh-agent" => {
+            vec!["zmeshd", "zmeshd-ir", "zmesh-ctl", "zmesh-agent"]
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn is_raw_binary_app(pkg: &str) -> bool {
+    matches!(pkg, "mihomo" | "lucky" | "openlist" | "ddnsto")
+}
+
+fn remove_raw_binary_app(sysroot: Option<&Path>, pkg: &str) -> String {
+    let mut removed = Vec::new();
+    let mut paths = vec![
+        format!("/usr/bin/{pkg}"),
+        format!("/usr/sbin/{pkg}"),
+        format!("/etc/init.d/{pkg}"),
+    ];
+    if pkg == "ddnsto" {
+        paths.push("/usr/sbin/ddnstod".to_string());
+        paths.push("/usr/bin/ddnstod".to_string());
+    }
+    if sysroot.is_none() {
+        let init = PathBuf::from(format!("/etc/init.d/{pkg}"));
+        if init.is_file() {
+            let _ = Command::new(&init).arg("stop").status();
+            let _ = Command::new(&init).arg("disable").status();
+        }
+    }
+    for rel in paths {
+        let p = resolve_path(sysroot, &rel);
+        if p.exists() && fs::remove_file(&p).is_ok() {
+            removed.push(rel);
+        }
+    }
+    if removed.is_empty() {
+        format!("OK: {pkg} binary not present")
+    } else {
+        format!("OK: removed {}", removed.join(", "))
+    }
 }
 
 fn is_clean_asset_status(status: &str) -> bool {
@@ -1573,6 +1632,20 @@ pub fn handle_system_packages_post(
                     request_id,
                 );
             }
+            // Prevent installing samba4-server when ksmbd-server is already present (port 445 conflict).
+            if pkg_list.iter().any(|p| p == "samba4-server") {
+                let ksmbd_present = resolve_path(sysroot, "/usr/sbin/ksmbd.mountd").exists()
+                    || resolve_path(sysroot, "/etc/init.d/ksmbd").exists();
+                if ksmbd_present {
+                    return HttpResponse::error_json_reason(
+                        409,
+                        "CONFLICT_PACKAGE",
+                        "固件已内置更省内存的 ksmbd-server，为避免 445 端口冲突请直接使用「存储共享」页面",
+                        request_id,
+                        "ksmbd_conflict",
+                    );
+                }
+            }
             // Also expand single curated alias like `btrfs-progs` when caller passed its bundle.
             let pkg_joined = pkg_list.join(" ");
             if sysroot.is_none() {
@@ -1720,12 +1793,39 @@ pub fn handle_system_packages_post(
                             &stop_req, None, board, request_id,
                         );
                     }
-                    match run_apk_command(&["del", "--", &pkg]) {
-                        Ok((c, out)) => (c, out, true),
-                        Err(e) => return HttpResponse::error_json(500, "APK_ERROR", &e, request_id),
+                    let raw_out = if is_raw_binary_app(&pkg) {
+                        Some(remove_raw_binary_app(sysroot, &pkg))
+                    } else {
+                        None
+                    };
+                    if let Some(msg) = raw_out {
+                        (0, msg, true)
+                    } else {
+                        let bundle = resolve_uninstall_bundle(&pkg);
+                        if bundle.is_empty() {
+                            match run_apk_command(&["del", "--", &pkg]) {
+                                Ok((c, out)) => (c, out, true),
+                                Err(e) => {
+                                    return HttpResponse::error_json(500, "APK_ERROR", &e, request_id);
+                                }
+                            }
+                        } else {
+                            let mut args: Vec<&str> = vec!["del", "--"];
+                            args.extend(bundle.iter().copied());
+                            match run_apk_command(&args) {
+                                Ok((c, out)) => (c, out, true),
+                                Err(e) => {
+                                    return HttpResponse::error_json(500, "APK_ERROR", &e, request_id);
+                                }
+                            }
+                        }
                     }
                 } else {
-                    (0, format!("OK: offline sysroot removed {pkg}"), false)
+                    if is_raw_binary_app(&pkg) {
+                        (0, remove_raw_binary_app(sysroot, &pkg), false)
+                    } else {
+                        (0, format!("OK: offline sysroot removed {pkg}"), false)
+                    }
                 }
             };
             cleanup_apk_tmp_index_cache(sysroot);

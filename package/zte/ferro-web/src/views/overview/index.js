@@ -429,10 +429,12 @@ function buildPorts(ctx, ov, fttr) {
       speed: up ? +(r.speed || 0) : 0, ...io(r, up),
     });
   }
-  // Only the external USB 3.0 jack is documented. ctx.board.model may be a
-  // shell placeholder; never use it as evidence of physical hardware.
-  const hasUsb = board ? /^(?:zte,)?(?:zxen-)?g100s-17n3$/i.test(board)
-    : /^(?:ZTE\s+)?(?:ZXEN\s+)?G100S-17N3$/i.test(String(home.device?.model || '').trim());
+  const usbCaps = ctx?.board?.capabilities || ov?.capabilities || {};
+  const hasUsb = typeof usbCaps.has_usb === 'boolean'
+    ? usbCaps.has_usb
+    : board
+      ? /^(?:zte,)?(?:zxen-)?(?:g100|g7615|g7715v5|sk-d840|sg350)/i.test(board)
+      : /(?:G100|G7615|G7715V5|SK-D840|SG350)/i.test(String(home.device?.model || '').trim());
   if (hasUsb) {
     const mounted = home.usb?.mounted;
     out.push({ name: 'usb', label: 'USB 3.0', up: null, mounted,
@@ -446,7 +448,7 @@ function buildPorts(ctx, ov, fttr) {
 function woeEngineLabel(ctx, ov) {
   const caps = ctx?.board?.capabilities || ov?.capabilities || {};
   const std = String(caps.wifi_standard || '');
-  if (std.includes('Wi-Fi 7') || caps.wifi_mlo_supported === true) return 'WOE Wi-Fi 7';
+  if (std.includes('Wi-Fi 7') || caps.wifi_mlo_supported === true || ov?.home?.wifi?.mlo_active === true) return 'WOE Wi-Fi 7';
   if (std.includes('Wi-Fi 6') || /mt791[56]/i.test(String(caps.wifi_chipset || ''))) return 'WOE Wi-Fi 6';
   return 'WOE Wi-Fi';
 }
@@ -1631,7 +1633,7 @@ async function renderConnectionsSub(ctx, root) {
 
     const wanIp = String(ov?.home?.wan?.ip || ov?.home?.wan?.ipv4 || '').trim();
     const lanGwIp = String(
-      ov?.home?.lan?.ip || ov?.home?.lan?.ipaddr || ov?.lan?.ipaddr || globalThis.location?.hostname || '192.168.1.1'
+      ov?.home?.lan?.ip || ov?.home?.lan?.ipaddr || ov?.lan?.ipaddr || globalThis.location?.hostname || '192.168.8.1'
     ).trim();
     const secActive = Boolean(ov?.home?.engines?.sec?.active || ov?.engines?.sec?.active);
 

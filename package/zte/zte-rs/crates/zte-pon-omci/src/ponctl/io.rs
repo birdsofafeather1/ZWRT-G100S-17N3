@@ -145,6 +145,8 @@ pub fn read_optical_telemetry(bus_override: i32) -> OpticalTelemetry {
     let mtd_found = find_mtd_dev("GN25L95_datas")
         .or_else(|| find_mtd_dev("GN25L95-datas"))
         .or_else(|| find_mtd_dev("parameter tags"))
+        .or_else(|| find_mtd_dev("wlan"))
+        .or_else(|| find_mtd_dev("wlan_ext"))
         .or_else(|| find_mtd_dev("usercfg"));
     if let Some((_dev, idx)) = mtd_found {
         opt.calib_part = idx.chars().take(15).collect();

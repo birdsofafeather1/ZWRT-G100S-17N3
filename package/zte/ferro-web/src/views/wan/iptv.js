@@ -43,7 +43,7 @@ const PPPOE_MCAST_MODES = [
 ];
 
 const DSA_RESERVED = new Set([59, 60, 61, 62]);
-const DEF_PORTS = ['lan1', 'lan2', 'lan3', 'lan4', 'lan5'];
+const DEF_PORTS = ['lan1', 'lan2', 'lan3', 'lan4'];
 const DEF_VENDOR = 'CTCIPTV';
 const DEF_TPL = '{vendor}|{user}|{pass}';
 

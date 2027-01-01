@@ -180,15 +180,6 @@
 	};
 
 	reserved-memory {
-		/*
-		 * Carve out a dedicated 32 MiB window at 0x93000000 for Wi-Fi WOE
-		 * (woe@19200000).
-		 */
-		woe_ddr_reserved: buffer@93000000 {
-			reg = <0x0 0x93000000 0x0 0x02000000>;
-			no-map;
-		};
-
 		/* EL3 Secure Monitor / PSCI resident region (OEM patch=9ff70000). */
 		secmon_reserved: buffer@9ff70000 {
 			reg = <0x0 0x9ff70000 0x0 0x00090000>;
@@ -488,10 +479,5 @@ fttr_i2c: &i2c1 {
 };
 
 &pcie1 {
-	status = "okay";
-};
-
-&woe {
-	memory-region = <&woe_ddr_reserved>;
 	status = "okay";
 };

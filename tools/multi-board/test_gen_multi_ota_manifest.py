@@ -430,6 +430,76 @@ class MultiBoardOtaManifestTests(unittest.TestCase):
             with self.assertRaisesRegex(MOD.ManifestError, "https://"):
                 MOD.validate_https_url("http://example.com/fw.bin")
 
+    def test_user_six_zte_soc_models_and_zxboot_concat_ubi_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_fwtool_image(
+                root / "zte" / "ferroos-zte-zx279133-zte_f7005tv3-squashfs-sysupgrade.bin",
+                payload=b"F7005TV3-TAR" * 64,
+                supported_devices=["zte,f7005tv3", "zte,zxhn-f7005tv3"],
+                compat_version="1.0",
+                target="zte/zx279133",
+            )
+            make_fwtool_image(
+                root / "zte" / "ferroos-zte-zx279133-zte_g7615v2-squashfs-sysupgrade.bin",
+                payload=b"G7615V2-TAR" * 64,
+                supported_devices=["zte,g7615v2", "zte,zxhn-g7615v2"],
+                compat_version="1.0",
+                target="zte/zx279133",
+            )
+            make_fwtool_image(
+                root / "zte" / "ferroos-zte-zx279132-zte_g7615-squashfs-sysupgrade.bin",
+                payload=b"G7615-SYZYGY-TAR" * 64,
+                supported_devices=["zte,g7615", "zte,g7615-cu", "zte,g7615-ct"],
+                compat_version="1.0",
+                target="zte/zx279133",
+            )
+            make_fwtool_image(
+                root / "zte" / "ferroos-zte-zx279133-skyworth_sk-d840n-squashfs-sysupgrade.bin",
+                payload=b"SK-D840N-TAR" * 64,
+                supported_devices=["skyworth,sk-d840n"],
+                compat_version="1.0",
+                target="zte/zx279133",
+            )
+            make_fwtool_image(
+                root / "zte" / "ferroos-zte-zx279133-star_sg350h-squashfs-sysupgrade.bin",
+                payload=b"SG350H-TAR" * 64,
+                supported_devices=[
+                    "star,sg350h",
+                    "zte,sg351-sg350-v1.1",
+                    "zte,zxslc-sg351-sg350-v1_1",
+                ],
+                compat_version="1.0",
+                target="zte/zx279133",
+            )
+
+            manifest = MOD.build_multi_manifest(
+                release_dir=root,
+                tag="v6.1.5",
+                channel="stable",
+                notes="User 6 ZTE-SoC models",
+                build_id=SAMPLE_BUILD_ID,
+                sequence=615,
+                now_iso=SAMPLE_NOW,
+            )
+            MOD.validate_manifest(manifest)
+            boards = manifest["channels"]["stable"]["boards"]
+            self.assertEqual(
+                set(boards.keys()),
+                {
+                    "zte,f7005tv3",
+                    "zte,g7615v2",
+                    "zte,g7615",
+                    "skyworth,sk-d840n",
+                    "star,sg350h",
+                },
+            )
+            self.assertEqual(boards["zte,f7005tv3"]["flash_topology"], "single_ubi_no_rescue")
+            self.assertEqual(boards["zte,g7615v2"]["flash_topology"], "single_ubi_no_rescue")
+            self.assertEqual(boards["zte,g7615"]["flash_topology"], "syzygy_dual_ubi_104m")
+            self.assertEqual(boards["skyworth,sk-d840n"]["flash_topology"], "zxboot_concat_ubi")
+            self.assertEqual(boards["star,sg350h"]["flash_topology"], "zxboot_concat_ubi")
+
 
 if __name__ == "__main__":
     unittest.main()

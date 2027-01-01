@@ -254,6 +254,10 @@ pub fn reconcile_r4_kmods_and_distfeeds(env: &Env) -> Result<bool, String> {
                 {
                     out.push(format!("# {line} (custom target built locally)"));
                     dirty = true;
+                } else if line.contains("downloads.openwrt.org/") {
+                    out.push(line.replace("https://downloads.openwrt.org/", "https://mirrors.ustc.edu.cn/openwrt/")
+                        .replace("http://downloads.openwrt.org/", "https://mirrors.ustc.edu.cn/openwrt/"));
+                    dirty = true;
                 } else {
                     out.push(line.to_string());
                 }
@@ -612,11 +616,33 @@ pub fn reconcile_r6_ota_crontab_ensure(env: &Env) -> Result<bool, String> {
     let board = env.board_name();
     let skip_ota_cron = matches!(
         board.as_str(),
-        "zte,g7615v2" | "zte,zxhn-g7615v2" | "skyworth,sk-d840n" | "zte,f7005tv3"
+        "zte,g7615v2"
+            | "zte,zxhn-g7615v2"
+            | "zte,g7615"
+            | "zte,g7615-cu"
+            | "zte,g7615-ct"
+            | "zte,g7615a"
+            | "skyworth,sk-d840n"
+            | "star,sg350h"
+            | "zte,sg351-sg350-v1.1"
+            | "zte,zxslc-sg351-sg350-v1_1"
+            | "zte,f7005tv3"
+            | "zte,zxhn-f7005tv3"
     ) || env.dt_compatibles().iter().any(|c| {
         matches!(
             c.as_str(),
-            "zte,g7615v2" | "zte,zxhn-g7615v2" | "skyworth,sk-d840n" | "zte,f7005tv3"
+            "zte,g7615v2"
+                | "zte,zxhn-g7615v2"
+                | "zte,g7615"
+                | "zte,g7615-cu"
+                | "zte,g7615-ct"
+                | "zte,g7615a"
+                | "skyworth,sk-d840n"
+                | "star,sg350h"
+                | "zte,sg351-sg350-v1.1"
+                | "zte,zxslc-sg351-sg350-v1_1"
+                | "zte,f7005tv3"
+                | "zte,zxhn-f7005tv3"
         )
     });
     if skip_ota_cron {

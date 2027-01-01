@@ -118,6 +118,8 @@ jobs:
             TARGET_ROOTFS_INITRAMFS \
             PACKAGE_ferro-web \
             PACKAGE_zte-core \
+            PACKAGE_openwrt-keyring \
+            PACKAGE_airconnect \
             PACKAGE_kmod-npu-tun \
             PACKAGE_kmod-zte-zx279201 \
             PACKAGE_zte-fttrd \

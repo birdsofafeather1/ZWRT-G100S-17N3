@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# FerroOS 6.1.5 Build Defconfig — ZTE ZXHN F7005TV3 (Wired-Only 10G-EPON ONU, vid=4)
+#
+# Target hardware:
+#   - SoC:      ZTE ZX279133 (2x Cortex-A53 @ 1200 MHz safe ceiling, fixed Vcore rail)
+#   - Flash:    256 MiB SPI-NAND (16 MiB kernel @ 0x01700000 + 216 MiB shared UBI @ 0x02700000)
+#   - Ports:    10G-EPON GN28L97 (I2C1 p0-8/p0-9) + 1x 2.5GbE RTL8221B + 3x 1GbE (no Wi-Fi, no USB, no FTTR)
+#
+# Build:
+#   cp configs/ferroos-f7005tv3.defconfig .config && make defconfig && make -j$(nproc)
+
+CONFIG_TARGET_zte=y
+CONFIG_TARGET_zte_zx279133=y
+CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005tv3=y
+# CONFIG_ALL_KMODS is not set
+CONFIG_BUSYBOX_CUSTOM=y
+# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set
+
+# --- ZRAM LZ4/ZSTD Compression (192 MiB default on 512 MiB RAM) ---
+# CONFIG_KERNEL_ZRAM_BACKEND_FORCE_LZO is not set
+CONFIG_KERNEL_ZRAM_BACKEND_LZ4=y
+CONFIG_KERNEL_ZRAM_BACKEND_ZSTD=y
+CONFIG_KERNEL_ZRAM_BACKEND_LZO=y
+CONFIG_KERNEL_ZRAM_DEF_COMP_LZ4=y
+# CONFIG_KERNEL_ZRAM_DEF_COMP_LZO is not set
+# CONFIG_KERNEL_ZRAM_DEF_COMP_LZORLE is not set
+# CONFIG_KERNEL_ZRAM_DEF_COMP_ZSTD is not set
+
+# --- Pure FerroOS 6.1.5 Wired-Only Native Stack (Zero LuCI / Zero iStoreOS) ---
+CONFIG_PACKAGE_ferro-base-defaults=y
+CONFIG_PACKAGE_ferro-web=y
+CONFIG_PACKAGE_zte-core=y
+CONFIG_PACKAGE_ferro-ipsec-gw=y
+CONFIG_PACKAGE_rpcd=y
+CONFIG_PACKAGE_zte-pon-core=y
+CONFIG_PACKAGE_zte-pon-tools=y
+CONFIG_PACKAGE_zte-pon-runtime=y
+CONFIG_PACKAGE_npu-qos=y
+CONFIG_PACKAGE_sqm-npu-policy=y
+CONFIG_PACKAGE_zte-sqm-runtime=y
+CONFIG_PACKAGE_zte-iptv-runtime=y
+CONFIG_PACKAGE_zte-iptv-msd=y
+CONFIG_PACKAGE_zte-iptv-omcproxy=y
+CONFIG_PACKAGE_zmeshd=y
+CONFIG_PACKAGE_zmeshd-ir=y
+CONFIG_PACKAGE_zmesh-ctl=y
+CONFIG_PACKAGE_zmesh-agent=y
+CONFIG_PACKAGE_kmod-npu-tun=y
+CONFIG_PACKAGE_uhttpd=y
+CONFIG_PACKAGE_libustream-openssl=y
+CONFIG_PACKAGE_libustream-mbedtls=m
+CONFIG_PACKAGE_openssl-util=y
+CONFIG_PACKAGE_uboot-envtools=y
+CONFIG_PACKAGE_jq=y
+CONFIG_PACKAGE_kmod-i2c-gpio=y
+CONFIG_PACKAGE_i2c-tools=y
+CONFIG_PACKAGE_kmod-mdio-netlink=y
+CONFIG_PACKAGE_mdio-tools=y
+CONFIG_PACKAGE_ethtool-full=y
+CONFIG_PACKAGE_zram-swap=y
+CONFIG_PACKAGE_kmod-zram=y
+CONFIG_PACKAGE_kmod-lib-lz4=y
+CONFIG_PACKAGE_kmod-lib-lzo=y
+CONFIG_PACKAGE_kmod-lib-zstd=y
+CONFIG_PACKAGE_kmod-tcp-bbr=y
+CONFIG_PACKAGE_kmod-macvlan=y
+CONFIG_PACKAGE_kmod-nf-socket=y
+CONFIG_PACKAGE_kmod-nf-tproxy=y
+CONFIG_PACKAGE_kmod-nft-socket=y
+CONFIG_PACKAGE_kmod-nft-tproxy=y
+CONFIG_PACKAGE_kmod-nft-connlimit=y
+CONFIG_PACKAGE_kmod-inet-diag=y
+CONFIG_KERNEL_INET_DIAG=y
+
+# --- Tier 1 Built-ins (Default OFF except miniupnpd; toggle & uninstall in Web UI) ---
+CONFIG_PACKAGE_openwrt-keyring=y
+CONFIG_PACKAGE_airconnect=y
+CONFIG_PACKAGE_miniupnpd-nftables=y
+CONFIG_PACKAGE_ddns-scripts=y
+CONFIG_PACKAGE_ddns-scripts-alidns=y
+CONFIG_PACKAGE_ddns-scripts-cloudflare=y
+CONFIG_PACKAGE_ddns-scripts-dnspod=y
+CONFIG_PACKAGE_ddns-scripts-dnspod-v3=y
+CONFIG_PACKAGE_ddns-scripts-noip=y
+CONFIG_PACKAGE_ddns-scripts-services=y
+CONFIG_PACKAGE_socat=y
+CONFIG_PACKAGE_etherwake=y
+CONFIG_PACKAGE_wireguard-tools=y
+CONFIG_PACKAGE_ttyd=y
+CONFIG_PACKAGE_ddnsto=m
+
+# --- FerroOS IPsec Gateway (strongSwan + swanctl) ---
+CONFIG_PACKAGE_strongswan=y
+CONFIG_PACKAGE_strongswan-charon=y
+CONFIG_PACKAGE_strongswan-swanctl=y
+CONFIG_PACKAGE_strongswan-mod-aes=y
+CONFIG_PACKAGE_strongswan-mod-attr=y
+CONFIG_PACKAGE_strongswan-mod-curve25519=y
+CONFIG_PACKAGE_strongswan-mod-gcm=y
+CONFIG_PACKAGE_strongswan-mod-gmp=y
+CONFIG_PACKAGE_strongswan-mod-hmac=y
+CONFIG_PACKAGE_strongswan-mod-kdf=y
+CONFIG_PACKAGE_strongswan-mod-kernel-netlink=y
+CONFIG_PACKAGE_strongswan-mod-pem=y
+CONFIG_PACKAGE_strongswan-mod-pubkey=y
+CONFIG_PACKAGE_strongswan-mod-random=y
+CONFIG_PACKAGE_strongswan-mod-sha1=y
+CONFIG_PACKAGE_strongswan-mod-sha2=y
+CONFIG_PACKAGE_strongswan-mod-socket-default=y
+CONFIG_PACKAGE_strongswan-mod-vici=y
+CONFIG_PACKAGE_strongswan-mod-x509=y
+
+# --- Strip LuCI, iStoreOS, Wi-Fi, FTTR, ZX279201 & USB/NAS ---
+# CONFIG_PACKAGE_istoreos-files is not set
+# CONFIG_PACKAGE_istoreos-intl is not set
+# CONFIG_PACKAGE_luci is not set
+# CONFIG_PACKAGE_luci-light is not set
+# CONFIG_PACKAGE_luci-base is not set
+# CONFIG_PACKAGE_kmod-cfg80211 is not set
+# CONFIG_PACKAGE_kmod-mac80211 is not set
+# CONFIG_PACKAGE_kmod-mt76 is not set
+# CONFIG_PACKAGE_kmod-mt7915e is not set
+# CONFIG_PACKAGE_kmod-mt7916-firmware is not set
+# CONFIG_PACKAGE_kmod-mt7996e is not set
+# CONFIG_PACKAGE_kmod-ath12k is not set
+# CONFIG_PACKAGE_wpad-openssl is not set
+# CONFIG_PACKAGE_iw is not set
+# CONFIG_PACKAGE_iwinfo is not set
+# CONFIG_PACKAGE_usteer is not set
+# CONFIG_PACKAGE_zte-wifi7-runtime is not set
+# CONFIG_PACKAGE_zte-roam-runtime is not set
+# CONFIG_PACKAGE_zte-wlan-caldata is not set
+# CONFIG_PACKAGE_kmod-zte-zx279201 is not set
+# CONFIG_PACKAGE_zte-fttrd is not set
+# CONFIG_PACKAGE_zte-miniolt is not set
+# CONFIG_PACKAGE_kmod-usb-core is not set
+# CONFIG_PACKAGE_kmod-usb-storage is not set
+# CONFIG_PACKAGE_kmod-usb-storage-uas is not set
+# CONFIG_PACKAGE_kmod-usb-storage-extras is not set
+# CONFIG_PACKAGE_kmod-fs-btrfs is not set
+# CONFIG_PACKAGE_ksmbd-server is not set
+# CONFIG_PACKAGE_kmod-fs-ksmbd is not set
+# CONFIG_PACKAGE_avahi-dbus-daemon is not set
+# CONFIG_PACKAGE_dbus is not set
+# CONFIG_PACKAGE_wsdd2 is not set
+# CONFIG_PACKAGE_mdadm is not set
+# CONFIG_PACKAGE_smartd is not set
+# CONFIG_PACKAGE_smartmontools is not set
+# CONFIG_PACKAGE_davfs2 is not set
+# CONFIG_PACKAGE_parted is not set
+
+# --- Full CO-RE eBPF / BTF / XDP Sockets (all 6 target models) ---
+CONFIG_KERNEL_DEBUG_INFO=y
+# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set
+CONFIG_KERNEL_DEBUG_INFO_BTF=y
+# CONFIG_KERNEL_DEBUG_INFO_BTF_MODULES is not set
+CONFIG_KERNEL_XDP_SOCKETS=y
+CONFIG_KERNEL_KALLSYMS=y
+CONFIG_KERNEL_KPROBES=y
+CONFIG_KERNEL_KPROBE_EVENTS=y
+CONFIG_KERNEL_BPF_EVENTS=y
+CONFIG_KERNEL_CGROUP_FREEZER=y
+CONFIG_KERNEL_CGROUP_DEVICE=y
+
+# --- Tier 0 Built-in Kernel Modules (=y) & Signed Packages ---
+CONFIG_SIGNED_PACKAGES=y
+# CONFIG_BUILDBOT is not set
+# CONFIG_PACKAGE_kmod-tun is not set
+# CONFIG_PACKAGE_kmod-nft-netdev is not set
+# CONFIG_PACKAGE_kmod-netconsole is not set
+# CONFIG_PACKAGE_kmod-6lowpan is not set
+# CONFIG_PACKAGE_kmod-ieee802154 is not set
+# CONFIG_PACKAGE_kmod-mpls is not set
+CONFIG_PACKAGE_kmod-sched-core=y
+CONFIG_PACKAGE_kmod-sched-bpf=y
+CONFIG_PACKAGE_kmod-veth=y
+CONFIG_PACKAGE_kmod-dummy=y
+CONFIG_PACKAGE_kmod-nf-conntrack-netlink=y
+CONFIG_PACKAGE_kmod-nft-compat=y
+CONFIG_PACKAGE_kmod-netlink-diag=y
+CONFIG_PACKAGE_kmod-wireguard=y
+CONFIG_PACKAGE_kmod-br-netfilter=m
+CONFIG_PACKAGE_kmod-nf-ipvs=m
+CONFIG_PACKAGE_kmod-ipvlan=m
+CONFIG_PACKAGE_kmod-ifb=m
+CONFIG_PACKAGE_kmod-bonding=m
+CONFIG_PACKAGE_kmod-nft-bridge=m
+CONFIG_PACKAGE_kmod-nft-queue=m
+CONFIG_PACKAGE_kmod-nft-arp=m
+CONFIG_PACKAGE_kmod-nft-dup-inet=m
+CONFIG_PACKAGE_kmod-sched-cake=m
+CONFIG_PACKAGE_kmod-sched-ctinfo=m
+CONFIG_PACKAGE_kmod-sched-connmark=m
+CONFIG_PACKAGE_kmod-sched-flower=m
+CONFIG_PACKAGE_kmod-l2tp=m
+CONFIG_PACKAGE_kmod-l2tp-eth=m
+CONFIG_PACKAGE_kmod-l2tp-ip=m
+CONFIG_PACKAGE_kmod-pppol2tp=m
+CONFIG_PACKAGE_kmod-pptp=m
+CONFIG_PACKAGE_kmod-ppp-synctty=m
+CONFIG_PACKAGE_kmod-mppe=m
+CONFIG_PACKAGE_kmod-geneve=m
+
+# --- FerroOS 6.1.5 Release Version Metadata & Preinit IP ---
+CONFIG_IMAGEOPT=y
+CONFIG_PREINITOPT=y
+CONFIG_TARGET_PREINIT_IP="192.168.8.1"
+CONFIG_TARGET_PREINIT_NETMASK="255.255.255.0"
+CONFIG_TARGET_PREINIT_BROADCAST="192.168.8.255"
+CONFIG_VERSIONOPT=y
+CONFIG_VERSION_DIST="FerroOS"
+CONFIG_VERSION_CODE="FerroOS-6.1.5"
+CONFIG_VERSION_HOME_URL="https://github.com/Heroicus/ZWRT-G100S-17N3"
+CONFIG_VERSION_BUG_URL="https://github.com/Heroicus/ZWRT-G100S-17N3/issues"
+# CONFIG_VERSION_FILENAMES is not set
+# CONFIG_VERSION_CODE_FILENAMES is not set

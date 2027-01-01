@@ -46,6 +46,21 @@
 		led-upgrade = &led_power;
 	};
 
+	cpus {
+		/*
+		 * F7005TV3 wires p0-8/p0-9 to optical &pon_i2c rather than PWM1
+		 * (fixed Vcore rail). Drop cpu-supply and cap OPPs at 1200 MHz so
+		 * cpufreq-dt scales clocks cleanly without deferred regulator probes.
+		 */
+		cpu@0 {
+			/delete-property/ cpu-supply;
+		};
+
+		cpu@1 {
+			/delete-property/ cpu-supply;
+		};
+	};
+
 	reserved-memory {
 		/* EL3 Secure Monitor / PSCI resident region (OEM cmdline patch=9ff70000). */
 		secmon_reserved: buffer@9ff70000 {
@@ -133,6 +148,24 @@
 /* Verified OEM vid=4 S45BSP_power_and_driver_cap settings for optical I2C1 and PON burst enable. */
 &pinctrl {
 	zte,pad-cfg = <0x58 0x228420a2>, <0x6c 0x228a2890>;
+};
+
+&cpu_opp_table {
+	opp-1300000000 {
+		status = "disabled";
+	};
+
+	opp-1400000000 {
+		status = "disabled";
+	};
+};
+
+&cpu_regulator {
+	status = "disabled";
+};
+
+&pwm {
+	status = "disabled";
 };
 
 &pwm_pins {

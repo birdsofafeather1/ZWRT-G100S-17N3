@@ -25,6 +25,18 @@ const G100_BOARDS: &[&str] = &[
     "zte,zxen-g100s-17n3",
     "zte,g100p-17n3-256m",
     "zte,g100p-17n6",
+    "zte,g7715v5",
+    "zte,zxhn-g7715v5",
+    "zte,g7615v2",
+    "zte,zxhn-g7615v2",
+    "zte,g7615",
+    "zte,g7615-cu",
+    "zte,g7615-ct",
+    "zte,g7615a",
+    "skyworth,sk-d840n",
+    "star,sg350h",
+    "zte,sg351-sg350-v1.1",
+    "zte,zxslc-sg351-sg350-v1_1",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -261,6 +273,22 @@ fn split_disk_part(raw_dev: &str) -> Option<(&str, &str)> {
             return None;
         }
         let disk = &dev[..6 + d_end];
+        let rem = &rest[d_end..];
+        if rem.is_empty() {
+            return Some((disk, "0"));
+        }
+        let p = rem.strip_prefix('p')?;
+        if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        return Some((disk, p));
+    }
+    if let Some(rest) = dev.strip_prefix("md") {
+        let d_end = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if d_end == 0 {
+            return None;
+        }
+        let disk = &dev[..2 + d_end];
         let rem = &rest[d_end..];
         if rem.is_empty() {
             return Some((disk, "0"));
@@ -728,6 +756,7 @@ config global
             let raw = ops
                 .block_info(dev_arg.as_deref())
                 .map_err(|e| format!("block info failed: {e}"))?;
+            let mut mounted_any = false;
             for line in raw.lines() {
                 let Some(part) = parse_block_info_line(line) else {
                     continue;
@@ -752,11 +781,38 @@ config global
                     continue;
                 }
                 let mp_fs = resolve_root(root, &candidate);
-                if fs::create_dir_all(&mp_fs).is_ok() {
-                    let _ = ops.mount_device(&part.device, &candidate);
+                if fs::create_dir_all(&mp_fs).is_ok()
+                    && ops.mount_device(&part.device, &candidate).is_ok()
+                {
+                    mounted_any = true;
                 }
             }
             let pending_path = resolve_root(root, KSMBD_RELOAD_PENDING_PATH);
+            if mounted_any && is_g100_board(root) {
+                if ops.ksmbd_enabled(root) && !collect_ksmbd_removable_share_paths(root).is_empty()
+                {
+                    let _ = atomic_io::write_atomic_str(&pending_path, "1\n", 0o600);
+                }
+                if root == Path::new("/") {
+                    let wsdd_init = Path::new("/etc/init.d/wsdd2");
+                    if wsdd_init.is_file()
+                        && Command::new(wsdd_init)
+                            .arg("enabled")
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .status()
+                            .is_ok_and(|s| s.success())
+                    {
+                        let _ = Command::new(wsdd_init)
+                            .arg("start")
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .status();
+                    }
+                }
+            }
             if pending_path.exists() {
                 drain_ksmbd_reload_locked(root, ops, debounce, guard)
                     .map_err(|e| format!("ksmbd drain failed: {e}"))?;
@@ -802,7 +858,30 @@ config global
                 return Ok(());
             };
             drain_ksmbd_reload_locked(root, ops, debounce, guard)
-                .map_err(|e| format!("ksmbd reload drain failed: {e}"))
+                .map_err(|e| format!("ksmbd reload drain failed: {e}"))?;
+            if action == "remove" && root == Path::new("/") {
+                let any_mnt = fs::read_to_string("/proc/self/mounts")
+                    .ok()
+                    .is_some_and(|m| {
+                        m.lines().any(|line| {
+                            line.split_ascii_whitespace()
+                                .nth(1)
+                                .is_some_and(|mp| mp.starts_with("/mnt/"))
+                        })
+                    });
+                if !any_mnt {
+                    let wsdd_init = Path::new("/etc/init.d/wsdd2");
+                    if wsdd_init.is_file() {
+                        let _ = Command::new(wsdd_init)
+                            .arg("stop")
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .status();
+                    }
+                }
+            }
+            Ok(())
         }
     }
 }

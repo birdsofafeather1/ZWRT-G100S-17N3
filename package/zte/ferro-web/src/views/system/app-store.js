@@ -66,6 +66,7 @@ const FEATURED_CATALOG = [
   { name: 'mihomo', appId: 'mihomo', zh_name: 'OpenClash / Mihomo', zh_desc: '规则驱动的多协议透明分流、策略组测速与订阅托管核心', category: 'proxy_sec', install_pkgs: ['mihomo'] },
   { name: 'sing-box', appId: 'sing-box', zh_name: 'Sing-box 通用分流核心', zh_desc: '高性能多协议透明分流与 TUN 虚拟网卡流量接管引擎', category: 'proxy_sec', install_pkgs: ['sing-box'] },
   { name: 'xray-core', appId: 'xray-core', zh_name: 'Xray 透明分流核心', zh_desc: '支持 XTLS 高并发多协议透明代理与精细路由分流内核', category: 'proxy_sec', install_pkgs: ['xray-core'] },
+  { name: 'dae', appId: 'dae', zh_name: 'dae (eBPF 透明代理)', zh_desc: '基于 Linux CO-RE eBPF 的高性能透明分流引擎（开启时自动暂关 NPU 硬件加速）', category: 'proxy_sec', install_pkgs: ['dae'] },
   { name: 'ferro-ipsec-gw', appId: 'ipsec-gw', zh_name: '硬件加密分流网关', zh_desc: '基于芯片级硬件加密协处理器的高速国内外全局分流隧道', category: 'proxy_sec', install_pkgs: ['ferro-ipsec-gw'] },
 
   // 2. 异地组网
@@ -94,6 +95,7 @@ const FEATURED_CATALOG = [
   { name: 'openlist', appId: 'openlist', zh_name: 'OpenList 网盘挂载', zh_desc: '聚合挂载多平台云盘与本地 USB 存储，支持 WebDAV 影音直连', category: 'storage_dl', install_pkgs: ['openlist'], webui_port: 5244 },
   { name: 'btrfs-progs', appId: 'btrfs-progs', zh_name: 'Btrfs 磁盘文件系统', zh_desc: '安装 Btrfs 内核驱动与磁盘管理工具，支持读写群晖与 Linux 硬盘', category: 'storage_dl', install_pkgs: ['kmod-fs-btrfs', 'btrfs-progs'] },
   { name: 'hd-idle', appId: 'hd-idle', zh_name: 'USB 硬盘自动休眠', zh_desc: '外接机械硬盘无读写时自动停转休眠，降低发热噪音并延长寿命', category: 'storage_dl', install_pkgs: ['hd-idle'] },
+  { name: 'airconnect', appId: 'airconnect', zh_name: 'AirConnect 隔空投屏桥接', zh_desc: '将局域网 UPnP/DLNA/Sonos 与 Chromecast 音箱桥接为 AirPlay 投屏设备', category: 'net_tools', install_pkgs: ['airconnect'] },
 
   // 6. 容器与工具
   { name: 'dockerd', appId: 'dockerd', zh_name: 'Docker 容器服务', zh_desc: '原生 aarch64 容器运行时与镜像管理，轻松部署各类自建容器应用', category: 'net_tools', install_pkgs: ['dockerd', 'docker'] },
@@ -135,11 +137,13 @@ const ROUTES = {
   'kmod-nft-connlimit': 'clients/policy',
   ...Object.fromEntries([...CLI_TOOLS].map((k) => [k, 'services/tools'])),
 };
-const MODALS = new Set('tailscale zerotier frpc aria2 sing-box xray-core mihomo lucky'.split(' '));
+const MODALS = new Set('tailscale zerotier frpc aria2 sing-box xray-core mihomo lucky airconnect dae'.split(' '));
 const PROXIES = new Set(['sing-box', 'xray-core', 'mihomo']);
 
 const EXTRA = {
   'xray-core': ['Xray 透明分流核心', '支持 XTLS 高并发多协议透明代理与精细路由分流内核', 'proxy_sec'],
+  dae: ['dae (eBPF 透明代理)', '基于 Linux CO-RE eBPF 的高性能透明分流引擎（开启时自动暂关 NPU 硬件加速）', 'proxy_sec'],
+  airconnect: ['AirConnect 隔空投屏桥接', '将局域网 UPnP/DLNA/Sonos 与 Chromecast 音箱桥接为 AirPlay 投屏设备', 'net_tools'],
   mihomo: ['OpenClash / Mihomo', '规则驱动的多协议透明分流、策略组测速与订阅托管核心', 'proxy_sec'],
   lucky: ['Lucky 万能网关工具', '一站式集成动态域名 DDNS、反向代理、HTTPS 证书与端口转发', 'ddns_nat'],
   'ipsec-gw': ['硬件加密分流网关', '基于芯片级硬件加密协处理器的高速国内外全局分流隧道', 'proxy_sec'],
@@ -163,7 +167,7 @@ const normR = (r) => String(r || '').trim().replace(/^#?\/?/, '');
 const safeWeb = (p, wp = '/') => {
   const n = +(p || 0);
   if (!Number.isInteger(n) || n < 1 || n > 65535) return '';
-  const host = typeof location !== 'undefined' && location.hostname ? location.hostname : '192.168.10.1';
+  const host = typeof location !== 'undefined' && location.hostname ? location.hostname : '192.168.8.1';
   const path = String(wp || '/').trim() || '/';
   return `${HTTP}${host}:${n}${path.startsWith('/') ? path : `/${path}`}`;
 };
@@ -1081,6 +1085,75 @@ export async function renderAppStoreTab(ctx, reload, stateRef = {}, helpers = {}
           act(pl, 'Aria2 配置已保存', svB);
         });
         setFoot(logBtn, unBtn, stopB(), svB);
+      } else if (id === 'airconnect') {
+        const cfg = d.config || {};
+        const enSw = chk(cfg.enabled, locked);
+        const upnpSw = chk(cfg.upnp_enabled !== false, locked);
+        const castSw = chk(cfg.cast_enabled === true, locked);
+        const driftSw = chk(cfg.drift === true, locked);
+        const ifIn = inp({ value: cfg.interface || 'br-lan', disabled: locked });
+        const bpIn = inp({ type: 'number', min: 49152, max: 65500, value: cfg.base_port || 49152, disabled: locked });
+        const latIn = inp({ value: cfg.latency || '1000:2000', placeholder: '1000:2000', disabled: locked });
+        const codecSel = sel(
+          [
+            ['flac', 'FLAC 无损'],
+            ['mp3', 'MP3'],
+            ['aac', 'AAC'],
+            ['wav', 'WAV'],
+            ['pcm', 'PCM'],
+          ],
+          cfg.codec || 'flac',
+          { disabled: locked }
+        );
+        const exIn = inp({ value: cfg.extra_args || '', placeholder: '可选额外参数', disabled: locked });
+        body.appendChild(
+          stk(
+            12,
+            h('div', { class: 'soft-panel spread' }, row(8, dot(run ? 'ok' : ''), bdg(run ? 'ok' : 'muted', run ? '运行中' : '已停止'), h('span', { class: 'hint' }, d.summary || '默认关闭，按需开启'))),
+            swRow('启用 AirConnect 隔空投屏桥接', 'airupnp / aircast 独立按需启停', enSw),
+            swRow('UPnP / DLNA / Sonos 桥接 (airupnp)', '监听 base_port', upnpSw),
+            swRow('Chromecast 桥接 (aircast)', '监听 base_port + 16', castSw),
+            fg(
+              fld('绑定网络接口', ifIn),
+              fld('基础端口 (RTP/HTTP)', bpIn, '49152–65500'),
+              fld('缓冲延迟 (ms)', latIn, 'rtp:http'),
+              fld('音频编码', codecSel)
+            ),
+            swRow('允许时钟漂移校正 (-r)', '长时播放防缓冲溢出或断音', driftSw),
+            fld('附加参数', exIn),
+            svcRow(false)
+          )
+        );
+        const svB = dBtn('保存并应用', 'btn-primary', () => {
+          act(
+            {
+              action: 'save',
+              enabled: enSw.checked,
+              upnp_enabled: upnpSw.checked,
+              cast_enabled: castSw.checked,
+              interface: ifIn.value.trim() || 'br-lan',
+              base_port: +(bpIn.value || 49152),
+              latency: latIn.value.trim() || '1000:2000',
+              codec: codecSel.value || 'flac',
+              drift: driftSw.checked,
+              extra_args: exIn.value.trim(),
+            },
+            'AirConnect 配置已保存',
+            svB
+          );
+        });
+        setFoot(logBtn, unBtn, stopB(), svB);
+      } else if (id === 'dae') {
+        body.appendChild(
+          stk(
+            12,
+            alrt('warn', 'NPU 硬件加速互斥提示', '开启 dae (TC eBPF) 时会自动停用其他 TPROXY/TUN 引擎并暂关 NPU 硬件转发 (flow_offloading_hw=0)；停止或卸载 dae 后会自动恢复原设置。'),
+            h('div', { class: 'soft-panel spread' }, row(8, dot(run ? 'ok' : ''), bdg(run ? 'ok' : 'muted', run ? '运行中' : '已停止'), h('span', { class: 'hint' }, d.summary || 'CO-RE eBPF 透明分流'))),
+            svcRow(false)
+          )
+        );
+        const startB = dBtn('启动并接管', 'btn-primary', () => act({ action: 'start' }, 'dae 已启动（已暂关 NPU 硬件加速）', startB));
+        setFoot(logBtn, unBtn, stopB(), startB);
       } else if (isGen) {
         const port = +(d.webui_port || it.webuiPort || 0);
         const wUrl = port > 0 ? safeWeb(port, d.webui_path || it.webuiPath || '/') : '';
@@ -1225,6 +1298,12 @@ export async function renderAppStoreTab(ctx, reload, stateRef = {}, helpers = {}
         fL = btn('查看配置', 'btn-sm', () => openModal(it));
         const ib = dBtn('一键恢复内核', 'btn-sm btn-primary', () => pkgOp(ib, 'install', it.install_pkgs.join(','), `已恢复 ${it.zh_name}`));
         fR = ib;
+      } else if (it.name === 'samba4-server' && ctx?.board?.capabilities?.has_usb) {
+        fL = bdg('info', '已内置 ksmbd');
+        fR = btn('去存储共享 →', 'btn-sm btn-primary', () => {
+          store.toast('固件已内置更省内存的 ksmbd-server，已跳转至存储共享', 'info');
+          store.navigate('services/storage');
+        });
       } else {
         fL = bdg('muted', cLbl);
         const ib = dBtn('安装', 'btn-sm btn-primary', () => pkgOp(ib, 'install', it.install_pkgs.join(','), `已安装 ${it.zh_name}`));

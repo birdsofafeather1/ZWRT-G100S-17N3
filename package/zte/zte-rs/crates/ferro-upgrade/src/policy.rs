@@ -19,6 +19,10 @@ pub const RAW_BINARY_SPECS: &[(&str, &str, &str)] = &[
     ("mihomo", "usr/sbin/mihomo", "/etc/init.d/mihomo"),
     ("lucky", "usr/bin/lucky", "/etc/init.d/lucky"),
     ("lucky", "usr/sbin/lucky", "/etc/init.d/lucky"),
+    ("openlist", "usr/bin/openlist", "/etc/init.d/openlist"),
+    ("openlist", "usr/sbin/openlist", "/etc/init.d/openlist"),
+    ("ddnsto", "usr/bin/ddnsto", "/etc/init.d/ddnsto"),
+    ("ddnsto", "usr/sbin/ddnsto", "/etc/init.d/ddnsto"),
 ];
 
 pub const GEO_ASSET_REL_PATHS: &[&str] = &[
@@ -32,9 +36,18 @@ pub const GEO_ASSET_REL_PATHS: &[&str] = &[
     "etc/sing-box/geosite.db",
     "etc/xray/geoip.dat",
     "etc/xray/geosite.dat",
+    "usr/share/v2ray/geoip.dat",
+    "usr/share/v2ray/geosite.dat",
+    "etc/dae/geoip.dat",
+    "etc/dae/geosite.dat",
 ];
 
-pub const RAW_BINARY_INIT_REL_PATHS: &[&str] = &["etc/init.d/mihomo", "etc/init.d/lucky"];
+pub const RAW_BINARY_INIT_REL_PATHS: &[&str] = &[
+    "etc/init.d/mihomo",
+    "etc/init.d/lucky",
+    "etc/init.d/openlist",
+    "etc/init.d/ddnsto",
+];
 
 const WEB_ALLOWED_PREFIXES: &[&str] = &[
     "etc/",
@@ -310,7 +323,7 @@ pub fn is_bare_binary_init_or_rc(rel: &str) -> bool {
     if let Some(rest) = rel.strip_prefix("etc/rc.d/") {
         if rest.starts_with('S') || rest.starts_with('K') {
             let suffix = rest[1..].trim_start_matches(|c: char| c.is_ascii_digit());
-            return matches!(suffix, "mihomo" | "lucky");
+            return matches!(suffix, "mihomo" | "lucky" | "openlist" | "ddnsto");
         }
     }
     false

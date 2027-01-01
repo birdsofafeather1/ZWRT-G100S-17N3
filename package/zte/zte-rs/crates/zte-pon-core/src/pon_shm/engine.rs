@@ -741,6 +741,8 @@ impl ShmEngine {
             copy_str_to_buf(&mut self.stage.opt_chip, if n6 { "unknown" } else { "GN28L95" });
             let found_part = find_mtd_dev("GN25L95_datas")
                 .or_else(|| find_mtd_dev("parameter tags"))
+                .or_else(|| find_mtd_dev("wlan"))
+                .or_else(|| find_mtd_dev("wlan_ext"))
                 .or_else(|| find_mtd_dev("usercfg"));
             if let Some((_, mtd_idx)) = found_part {
                 copy_str_to_buf(&mut self.stage.opt_calib_part, &mtd_idx);

@@ -32,6 +32,7 @@ const PLUGS = [
   ['swanctl', 'IPsec 加密网关'],
   ['ksmbd', '局域网文件共享 (SMB)'],
   ['miniupnpd', 'UPnP 自动端口映射'],
+  ['airconnect', 'AirConnect 隔空投屏桥接'],
   ['ddns', '动态域名解析'],
   ['usteer', '无线无缝漫游引导'],
   ['zte-fttrd', 'FTTR 全光组网服务'],
@@ -1777,10 +1778,49 @@ async function svcPanel(ctx, reload, stateRef) {
         togglePlug(id, lbl, w, chk);
       },
     });
+    const PLUG_REMOVE_PKG = {
+      airconnect: 'airconnect',
+      usteer: 'zte-roam-runtime',
+      'zte-fttrd': 'zte-fttrd',
+      zmeshd: 'zmeshd',
+      prplmesh: 'prplmesh-helper',
+      swanctl: 'ferro-ipsec-gw',
+      ddns: 'ddns-scripts',
+      ddnsto: 'ddnsto',
+    };
+    const rmPkg = PLUG_REMOVE_PKG[id] || '';
+    const rmBtn = rmPkg
+      ? mkB('卸载', 'btn-sm btn-ghost', () => {
+          ctx.store.openModal(
+            '卸载可选功能',
+            A('warn', `确定卸载「${lbl}」(${rmPkg}) 吗？`, '卸载后可随时在应用商店重新安装。'),
+            row(
+              8,
+              mkB('取消', '', () => ctx.store.closeModal()),
+              mkB('确认卸载', 'btn-danger', async () => {
+                ctx.store.closeModal();
+                busyOps += 1;
+                try {
+                  const r = await ctx.api.post('/api/system/packages', { action: 'remove', package: rmPkg, name: rmPkg }, T30);
+                  if (r?.ok === false || (r?.exit_code != null && +r.exit_code !== 0)) {
+                    throw new Error(r?.message || r?.error || r?.output || `退出码 ${r.exit_code}`);
+                  }
+                  ctx.store.toast(`已卸载 ${lbl}`, 'warn');
+                  await reload();
+                } catch (e) {
+                  ctx.store.toast(`卸载失败：${errS(e)}`, 'danger');
+                } finally {
+                  busyOps = Math.max(0, busyOps - 1);
+                }
+              })
+            )
+          );
+        })
+      : null;
     chk.checked = on;
     return swRow(
       row(6, h('span', null, lbl), h('span', { class: 'mono hint' }, id)),
-      row(6, runBdg, h('span', null, `${runBdg ? (s.enabled ? '开机自启' : '手动启动') : st} · ${fMb(s.rss_kb)}`)),
+      row(6, runBdg, h('span', null, `${runBdg ? (s.enabled ? '开机自启' : '手动启动') : st} · ${fMb(s.rss_kb)}`), rmBtn),
       chk
     );
   });

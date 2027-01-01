@@ -836,6 +836,8 @@ const RULES = [
   [/sing-?box/i, 'SB', '#3B82F6', 'singbox'],
   [/xray/i, 'XR', '#0369A1', 'xray'],
   [/ddnsto/i, 'DD', '#0D9488', 'ddnsto'],
+  [/airconnect|airupnp|aircast/i, 'AC', '#0284C7', 'airconnect'],
+  [/\bdae\b/i, 'DA', '#0F766E', 'dae'],
   [/ipsec/i, 'IP', '#0F766E', 'ipsec'],
   [/pppoe/i, 'PP', '#0891B2', 'pppoe'],
   [/prplmesh|easymesh|zmesh/i, 'PM', '#2563EB', 'prplmesh'],

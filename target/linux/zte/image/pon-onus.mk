@@ -51,21 +51,46 @@ G100_BUILTIN_PACKAGES := \
 	zmesh-agent \
 	jq
 
-ZTE_ONU_COMMON_PACKAGES := \
+ZTE_ONU_BASE_PACKAGES := \
 	kmod-gpio-button-hotplug \
 	kmod-zte-direct-ge kmod-zte-npu-pon \
 	ferro-base-defaults zte-core ferro-web \
 	rpcd zte-pon-core zte-pon-tools zte-pon-runtime \
-	zte-fttrd \
-	npu-qos sqm-npu-policy zte-sqm-runtime zte-wifi7-runtime \
+	npu-qos sqm-npu-policy zte-sqm-runtime \
 	zte-iptv-runtime zte-iptv-omcproxy zte-iptv-msd \
-	kmod-usb-core kmod-usb-storage kmod-usb-storage-uas kmod-loop \
 	dnsmasq-full ip-full ip-bridge mdio-tools i2c-tools \
 	firewall4 nftables-json \
 	ppp ppp-mod-pppoe \
 	odhcp6c odhcpd-ipv6only \
 	dropbear uhttpd libustream-openssl openssl-util openssh-sftp-server \
 	mtd ubi-utils nand-utils
+
+ZTE_ONU_T1_PACKAGES := \
+	miniupnpd-nftables ddns-scripts socat etherwake wireguard-tools \
+	ttyd airconnect openwrt-keyring
+
+ZTE_ONU_USB_NAS_PACKAGES := \
+	kmod-usb-core kmod-usb-storage kmod-usb-storage-uas kmod-loop \
+	kmod-fs-ntfs3 kmod-fs-exfat kmod-fs-cifs kmod-fs-btrfs \
+	ksmbd-server ksmbd-utils dbus avahi-dbus-daemon wsdd2 \
+	mdadm smartd smartmontools davfs2 parted
+
+ZTE_ONU_WIFI6_PACKAGES := \
+	kmod-mt7915e kmod-mt7916-firmware wpad-openssl \
+	iw iwinfo zte-wlan-caldata zte-roam-runtime
+
+ZTE_ONU_FTTR_PACKAGES := \
+	zte-fttrd
+
+ZTE_ONU_MESH_PACKAGES := \
+	zmeshd zmeshd-ir zmesh-ctl zmesh-agent jq
+
+# Backward-compatible union alias for untouched community boards and G100/F7015TV3.
+ZTE_ONU_COMMON_PACKAGES := \
+	$(ZTE_ONU_BASE_PACKAGES) \
+	zte-fttrd \
+	zte-wifi7-runtime \
+	kmod-usb-core kmod-usb-storage kmod-usb-storage-uas kmod-loop
 
 # Pure shared PON ONU base (SoC NPU/SQM/PON packages + FIT kernel/initramfs).
 define Device/zte-xgpon-onu
@@ -151,6 +176,13 @@ define Device/star_sg350h
   DEVICE_VENDOR := STAR
   DEVICE_MODEL := SG350H
   DEVICE_DTS := zx279133-star-sg350h
+  DEVICE_COMPAT_VERSION := 1.0
+  DEVICE_COMPAT_MESSAGE := Stock zxboot kernel1 (32 MiB FIT) + 211 MiB concatenated UBI
+  DEVICE_PACKAGES := $(ZTE_ONU_BASE_PACKAGES) \
+	$(ZTE_ONU_T1_PACKAGES) \
+	$(ZTE_ONU_USB_NAS_PACKAGES) \
+	$(FERRO_IPSEC_PACKAGES) \
+	$(ZTE_ONU_MESH_PACKAGES)
   SUPPORTED_DEVICES += star,sg350h zte,sg351-sg350-v1.1 zte,zxslc-sg351-sg350-v1_1
 endef
 TARGET_DEVICES += star_sg350h
@@ -170,11 +202,13 @@ define Device/zte_g7615
   DEVICE_VENDOR := ZTE
   DEVICE_MODEL := ZXHN G7615
   DEVICE_DTS := zx279132-zte-g7615
-  DEVICE_PACKAGES += \
-	kmod-mt7915e \
-	kmod-mt7916-firmware \
-	wpad-openssl \
-	zte-wlan-caldata
+  DEVICE_PACKAGES := $(ZTE_ONU_BASE_PACKAGES) \
+	$(ZTE_ONU_T1_PACKAGES) \
+	$(ZTE_ONU_USB_NAS_PACKAGES) \
+	$(ZTE_ONU_WIFI6_PACKAGES) \
+	$(FERRO_IPSEC_PACKAGES) \
+	$(ZTE_ONU_MESH_PACKAGES) \
+	uboot-envtools
   # Keep zte,g7615-cmcc and zte,hx5-fm1pro OUT of SUPPORTED_DEVICES: third-party
   # stock-partition builds (CI_UBIPART=kernel2 under OEM U-Boot 2016.01) use
   # those board_names and would soft-brick if allowed to direct-sysupgrade a

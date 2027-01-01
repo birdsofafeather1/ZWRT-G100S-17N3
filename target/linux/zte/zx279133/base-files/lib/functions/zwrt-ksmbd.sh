@@ -5,7 +5,7 @@ zwrt_ksmbd_board() {
 	local board
 	read -r board </tmp/sysinfo/board_name || return 1
 	case "$board" in
-		zte,g100s-17n3|zte,zxen-g100s-17n3|zte,g100p-17n3-256m|zte,g100p-17n6) return 0 ;;
+		zte,g100s-17n3|zte,zxen-g100s-17n3|zte,g100p-17n3-256m|zte,g100p-17n6|zte,g7715v5|zte,zxhn-g7715v5|zte,g7615v2|zte,zxhn-g7615v2|zte,g7615|zte,g7615-cu|zte,g7615-ct|zte,g7615a|skyworth,sk-d840n|star,sg350h) return 0 ;;
 	esac
 	return 1
 }

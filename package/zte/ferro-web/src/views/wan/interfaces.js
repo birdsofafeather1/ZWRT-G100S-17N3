@@ -278,7 +278,7 @@ function renderProtoFields(d, dis, line = false) {
   const box = h('div', { class: 'stack', style: { gap: '12px' } });
   if (d.proto === 'static') {
     box.appendChild(h('div', { class: 'form-grid' },
-      line ? null : renderField('IPv4 地址', mkBindIn(d.ipaddr, '192.168.100.1', dis, (v) => { d.ipaddr = v.trim(); })),
+      line ? null : renderField('IPv4 地址', mkBindIn(d.ipaddr, '192.168.8.1', dis, (v) => { d.ipaddr = v.trim(); })),
       line ? null : renderField('子网掩码', mkBindIn(d.netmask, '255.255.255.0', dis, (v) => { d.netmask = v.trim(); })),
       line ? null : renderField('IPv4 网关', mkBindIn(d.gateway, '可选', dis, (v) => { d.gateway = v.trim(); })),
       renderField('IPv6 前缀分配长度', mkBindIn(d.ip6assign, '60', dis, (v) => { d.ip6assign = v.trim(); }))));

@@ -113,7 +113,7 @@ function fmtShortUptime(sec) {
 function resolveGatewayHost(st) {
   if (typeof location !== 'undefined' && location.hostname) return location.hostname;
   const lanIp = st?.overview?.home?.lan?.ipaddr || st?.overview?.lan?.ipaddr;
-  return String(lanIp || '192.168.10.1').trim();
+  return String(lanIp || '192.168.8.1').trim();
 }
 
 function extractBoardIdentity(state) {

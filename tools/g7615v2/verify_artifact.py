@@ -28,7 +28,6 @@ EXPECTED_PARTITIONS = [
     ("ubi", (0x2700000, 0xD800000)),
     ("bbt_reserved", (0xFF00000, 0x100000)),
 ]
-EXPECTED_WOE_REG = (0x0, 0x93000000, 0x0, 0x2000000)
 
 
 def parse_dts_nodes(text: str) -> dict[str, str]:
@@ -118,10 +117,15 @@ def verify_dts(dts_path: Path) -> list[str]:
         if got != expected:
             errors.append(f"partition '{label}' mismatch: got={got} expected={expected}")
 
-    # Verify 32 MiB WOE reserved-memory region.
+    # Verify 32 MiB WOE reserved-memory region was reclaimed (not reserved).
     woe_hits = [parse_reg_ints(direct_props_only(b)) for _, b in find_nodes_by_name(nodes, "buffer@93000000")]
-    if list(EXPECTED_WOE_REG) not in woe_hits:
-        errors.append(f"buffer@93000000 reg mismatch: got={woe_hits} expected={list(EXPECTED_WOE_REG)}")
+    if woe_hits:
+        errors.append(f"buffer@93000000 should be absent after WOE reclamation: got={woe_hits}")
+    woe_nodes = find_nodes_by_name(nodes, "woe@19200000")
+    for _, body in woe_nodes:
+        props = direct_props_only(body)
+        if 'status = "okay";' in props:
+            errors.append("woe@19200000 must not have status = \"okay\";")
 
     # Verify ZX279201 + FTTR properties.
     if 'compatible = "zte,zx279201";' not in text:

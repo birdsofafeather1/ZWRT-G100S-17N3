@@ -39,6 +39,16 @@ pub const G7715V5_BOARDS: &[&str] = &[
 
 pub const F7015TV3_BOARDS: &[&str] = &["zte,f7015tv3", "zte,zxhn-f7015tv3"];
 
+pub const F7005TV3_BOARDS: &[&str] = &["zte,f7005tv3", "zte,zxhn-f7005tv3"];
+
+pub const SK_D840N_BOARDS: &[&str] = &["skyworth,sk-d840n"];
+
+pub const SG350H_BOARDS: &[&str] = &[
+    "star,sg350h",
+    "zte,sg351-sg350-v1.1",
+    "zte,zxslc-sg351-sg350-v1_1",
+];
+
 pub const SR1010_BOARDS: &[&str] = &["zte,zx279133-sr1010", "zte,zx279133-sr1010-max"];
 
 pub const BPI_R4_BOARDS: &[&str] = &[
@@ -264,12 +274,45 @@ impl Env {
             .any(|c| F7015TV3_BOARDS.contains(&c.as_str()))
     }
 
-    /// True on any supported FerroOS ZTE ONU board (G100 ZX279133 family, G7715V5, F7015TV3, or G7615/G7615A ZX279132).
+    pub fn is_f7005tv3_board(&self) -> bool {
+        let board = self.board_name();
+        if F7005TV3_BOARDS.contains(&board.as_str()) {
+            return true;
+        }
+        self.dt_compatibles()
+            .iter()
+            .any(|c| F7005TV3_BOARDS.contains(&c.as_str()))
+    }
+
+    pub fn is_sk_d840n_board(&self) -> bool {
+        let board = self.board_name();
+        if SK_D840N_BOARDS.contains(&board.as_str()) {
+            return true;
+        }
+        self.dt_compatibles()
+            .iter()
+            .any(|c| SK_D840N_BOARDS.contains(&c.as_str()))
+    }
+
+    pub fn is_sg350h_board(&self) -> bool {
+        let board = self.board_name();
+        if SG350H_BOARDS.contains(&board.as_str()) {
+            return true;
+        }
+        self.dt_compatibles()
+            .iter()
+            .any(|c| SG350H_BOARDS.contains(&c.as_str()))
+    }
+
+    /// True on any supported FerroOS ZTE ONU board (G100 ZX279133 family, G7615V2, G7715V5, F7015TV3, F7005TV3, SK-D840N, SG350H, or G7615/G7615A ZX279132).
     pub fn is_ferro_onu_board(&self) -> bool {
         self.is_g100_board()
             || self.is_g7615v2()
             || self.is_g7715v5()
             || self.is_f7015tv3_board()
+            || self.is_f7005tv3_board()
+            || self.is_sk_d840n_board()
+            || self.is_sg350h_board()
             || self.is_zx279132_board()
     }
 
@@ -280,7 +323,7 @@ impl Env {
 
     /// True ONLY on boards carrying the ZX279201 companion switch (`zx201_conduit`, `g100s-lowlat`).
     pub fn has_zx279201_conduit(&self) -> bool {
-        self.is_g100_board() || self.is_g7715v5()
+        self.is_g100_board() || self.is_g7615v2() || self.is_g7715v5()
     }
 
     /// Safe hardware CPUFreq ceiling in kHz (`1050000` on TYFCA1 RTL9607DM,
@@ -307,6 +350,7 @@ impl Env {
         }
     }
 
+    #[allow(dead_code)] // Retained after S03 unified fresh-install LAN IP to 192.168.8.1.
     pub fn is_g100s_lan_100(&self) -> bool {
         let board = self.board_name();
         if matches!(board.as_str(), "zte,g100s-17n3" | "zte,zxen-g100s-17n3") {

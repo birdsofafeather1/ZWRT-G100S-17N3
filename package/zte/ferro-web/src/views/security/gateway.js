@@ -200,7 +200,7 @@ function uiUrl(port, p = '/ui') {
   const n = Number(port || 0);
   if (!intRange(n, 1, 65535)) return '';
   const s = String(p || '/ui');
-  return `${globalThis.location?.protocol === 'https:' ? P_HTTPS : P_HTTP}${globalThis.location?.hostname || '192.168.10.1'}:${n}${s.startsWith('/') ? s : `/${s}`}`;
+  return `${globalThis.location?.protocol === 'https:' ? P_HTTPS : P_HTTP}${globalThis.location?.hostname || '192.168.8.1'}:${n}${s.startsWith('/') ? s : `/${s}`}`;
 }
 
 // ============================================================================

@@ -17,6 +17,7 @@
 //! - Strict input validation against command, UCI, TOML, and nftables injection.
 //! - Full `sysroot` isolation for deterministic offline unit tests.
 
+mod airconnect;
 mod catalog;
 mod downloads;
 pub(crate) mod generic;
@@ -26,6 +27,7 @@ mod shared;
 mod tunnels;
 
 pub use catalog::{handle_app_config_get, handle_app_config_post};
+pub(crate) use catalog::restore_dae_npu_offload_on_remove;
 pub(crate) use npu_tun::apply_sec_tuning;
 pub(crate) use proxy::{
     collect_proxy_network_alerts, disarm_active_proxy_npu_locked, expire_mihomo_upload,

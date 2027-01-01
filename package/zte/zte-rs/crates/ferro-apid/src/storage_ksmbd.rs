@@ -297,7 +297,10 @@ fn is_valid_block_device(dev: &str) -> bool {
     let Some(name) = dev.strip_prefix("/dev/") else {
         return false;
     };
-    let ok_prefix = name.starts_with("sd") || name.starts_with("nvme") || name.starts_with("mmcblk");
+    let ok_prefix = name.starts_with("sd")
+        || name.starts_with("nvme")
+        || name.starts_with("mmcblk")
+        || name.starts_with("md");
     ok_prefix
         && name.len() <= 24
         && name
@@ -855,6 +858,7 @@ fn parse_proc_mounts(text: &str) -> Vec<MountEntry> {
         let keep = dev.starts_with("/dev/sd")
             || dev.starts_with("/dev/nvme")
             || dev.starts_with("/dev/mmcblk")
+            || dev.starts_with("/dev/md")
             || parts[2] == "cifs"
             || mp.starts_with("/mnt/")
             || mp == "/overlay";

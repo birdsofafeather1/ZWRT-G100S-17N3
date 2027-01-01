@@ -22,8 +22,8 @@ use super::proxy::{
 };
 use super::shared::{
     any_path_exists, canonical_app_id, collect_app_logs, redact_sub_url, resolve_path,
-    scan_proc_for_names, AppDetailReply, JsonParser, UciDoc, DEFAULT_LUCKY_PORT, PROXY_ENGINES,
-    TPROXY_SELF_MARK,
+    run_clean_status_timeout, scan_proc_for_names, write_atomic_0600, AppDetailReply, JVal,
+    JsonParser, UciDoc, DEFAULT_LUCKY_PORT, PROXY_ENGINES, TPROXY_SELF_MARK,
 };
 use super::tunnels::{
     handle_frpc_post, handle_tailscale_post, handle_zerotier_post, load_frpc_config,
@@ -336,6 +336,39 @@ fn collect_all_apps_summary(sysroot: Option<&Path>) -> Vec<AppSummaryEntry> {
         });
     }
 
+    // 10. airconnect
+    {
+        let installed = any_path_exists(
+            sysroot,
+            &[
+                "/usr/bin/airupnp",
+                "/usr/bin/aircast",
+                "/etc/init.d/airconnect",
+            ],
+        );
+        let running = scan_proc_for_names(&proc_root, &["airupnp", "aircast"]).is_some();
+        list.push(AppSummaryEntry {
+            id: "airconnect",
+            zh_name: "AirConnect 隔空投屏桥接",
+            category: "media",
+            installed,
+            running,
+            has_native_config: true,
+            webui_port: 0,
+            webui_path: "",
+            route_hint: "",
+            mode: String::new(),
+            summary: if !installed {
+                "未安装".to_string()
+            } else if running {
+                "运行中 · AirPlay 桥接在线".to_string()
+            } else {
+                "已安装未启用".to_string()
+            },
+            ..Default::default()
+        });
+    }
+
     // 10. prplmesh
     {
         let installed = any_path_exists(
@@ -406,7 +439,152 @@ fn collect_all_apps_summary(sysroot: Option<&Path>) -> Vec<AppSummaryEntry> {
         });
     }
 
+    // 12. dae (eBPF transparent proxy)
+    {
+        let installed = resolve_path(sysroot, "/usr/bin/dae").exists();
+        let running = scan_proc_for_names(&proc_root, &["dae"]).is_some();
+        list.push(AppSummaryEntry {
+            id: "dae",
+            zh_name: "dae (eBPF 透明代理)",
+            category: "proxy_sec",
+            installed,
+            running,
+            has_native_config: true,
+            webui_port: 0,
+            webui_path: "",
+            route_hint: "",
+            mode: "ebpf".to_string(),
+            summary: if !installed {
+                "未安装（启用时自动下载，开启时暂关 NPU 硬件加速）".to_string()
+            } else if running {
+                "运行中 · TC eBPF 透明分流已接管".to_string()
+            } else {
+                "已安装未运行".to_string()
+            },
+            ..Default::default()
+        });
+    }
+
     list
+}
+
+const DAE_NPU_PREV_PATH: &str = "/etc/ferro/dae-npu-prev.json";
+
+pub(crate) fn restore_dae_npu_offload_on_remove(sysroot: Option<&Path>) {
+    let prev_path = resolve_path(sysroot, DAE_NPU_PREV_PATH);
+    let Ok(raw) = fs::read_to_string(&prev_path) else {
+        return;
+    };
+    let restore = if raw.contains("\"0\"") { "0" } else { "1" };
+    if sysroot.is_none() {
+        let _ = run_clean_status_timeout(
+            "/sbin/uci",
+            &[
+                "set",
+                &format!("firewall.@defaults[0].flow_offloading_hw={restore}"),
+            ],
+            4000,
+        );
+        let _ = run_clean_status_timeout("/sbin/uci", &["commit", "firewall"], 4000);
+        let _ = run_clean_status_timeout("/etc/init.d/firewall", &["reload"], 8000);
+    }
+    let _ = fs::remove_file(&prev_path);
+}
+
+fn disable_competing_proxies_for_dae(sysroot: Option<&Path>) {
+    if sysroot.is_none() {
+        let _ = super::proxy::with_proxy_ctl_lock_under(None, || {
+            super::proxy::disarm_active_proxy_npu_locked()
+        });
+    }
+    for app in ["mihomo", "sing-box", "xray-core"] {
+        let meta_path = resolve_path(sysroot, &format!("/etc/ferro/proxy-{app}.json"));
+        if let Ok(raw) = fs::read_to_string(&meta_path) {
+            if raw.contains("\"enabled\":true") || raw.contains("\"enabled\": true") {
+                let updated = raw
+                    .replace("\"enabled\":true", "\"enabled\":false")
+                    .replace("\"enabled\": true", "\"enabled\": false");
+                let _ = write_atomic_0600(&meta_path, &updated);
+            }
+        }
+        if sysroot.is_none() {
+            let init_name = if app == "xray-core" { "xray" } else { app };
+            let init_path = format!("/etc/init.d/{init_name}");
+            if Path::new(&init_path).is_file() {
+                let _ = run_clean_status_timeout(&init_path, &["stop"], 8000);
+                let _ = run_clean_status_timeout(&init_path, &["disable"], 8000);
+            }
+        }
+    }
+}
+
+fn handle_dae_post(
+    root: &JVal,
+    action: &str,
+    sysroot: Option<&Path>,
+    req_id: &str,
+) -> Result<AppDetailReply, HttpResponse> {
+    let prev_path = resolve_path(sysroot, DAE_NPU_PREV_PATH);
+    let fw_path = resolve_path(sysroot, "/etc/config/firewall");
+    let turn_on = matches!(action, "start" | "restart")
+        || (action == "save" && root.get("enabled").and_then(|v| v.as_bool_flex()) == Some(true));
+    let turn_off = matches!(action, "stop")
+        || (action == "save" && root.get("enabled").and_then(|v| v.as_bool_flex()) == Some(false));
+
+    if turn_on {
+        disable_competing_proxies_for_dae(sysroot);
+        if !prev_path.exists() {
+            let prev_hw = fs::read_to_string(&fw_path)
+                .ok()
+                .and_then(|t| {
+                    UciDoc::parse(&t)
+                        .first_by_type("defaults")
+                        .and_then(|s| s.get_option("flow_offloading_hw").map(str::to_string))
+                })
+                .unwrap_or_else(|| "1".to_string());
+            let _ = write_atomic_0600(
+                &prev_path,
+                &format!(r#"{{"flow_offloading_hw":"{prev_hw}"}}"#),
+            );
+        }
+        if sysroot.is_none() {
+            let _ = run_clean_status_timeout(
+                "/sbin/uci",
+                &["set", "firewall.@defaults[0].flow_offloading_hw=0"],
+                4000,
+            );
+            let _ = run_clean_status_timeout("/sbin/uci", &["commit", "firewall"], 4000);
+            let _ = run_clean_status_timeout("/etc/init.d/firewall", &["reload"], 8000);
+            let _ = run_clean_status_timeout("/etc/init.d/dae", &["enable"], 8000);
+            let _ = run_clean_status_timeout("/etc/init.d/dae", &["restart"], 8000);
+        }
+    } else if turn_off {
+        if sysroot.is_none() {
+            let _ = run_clean_status_timeout("/etc/init.d/dae", &["stop"], 8000);
+            let _ = run_clean_status_timeout("/etc/init.d/dae", &["disable"], 8000);
+        }
+        restore_dae_npu_offload_on_remove(sysroot);
+    } else {
+        return Err(HttpResponse::error_json(
+            400,
+            "VALIDATION_ERROR",
+            "unsupported dae action",
+            req_id,
+        ));
+    }
+
+    Ok(AppDetailReply {
+        action: action.to_string(),
+        applied_live: sysroot.is_none(),
+        message: if turn_on {
+            "dae 已启动（已暂关 NPU 硬件加速以避免 TC eBPF 冲突）".to_string()
+        } else {
+            "dae 已停止并恢复 NPU 硬件加速".to_string()
+        },
+        use_live_sysroot: false,
+        tailscale_login_url_fallback: None,
+        version: None,
+    })
 }
 
 fn load_ddnsto_secrets(sysroot: Option<&Path>) -> Vec<String> {
@@ -803,6 +981,33 @@ fn render_app_detail_json_ex(
             );
             write_logs_array(&mut w, &logs);
         }
+        "airconnect" => {
+            super::airconnect::write_airconnect_detail(&mut w, sysroot);
+        }
+        "dae" => {
+            let installed = resolve_path(sysroot, "/usr/bin/dae").exists();
+            let pid = scan_proc_for_names(&proc_root, &["dae"]);
+            let logs = collect_app_logs(sysroot, "dae", &["dae"], &[]);
+            w.kv_str("zh_name", "dae (eBPF 透明代理)");
+            w.kv_bool("installed", installed);
+            w.kv_bool("running", pid.is_some());
+            w.kv_u64("pid", pid.unwrap_or(0) as u64);
+            w.kv_bool("has_native_config", false);
+            w.kv_u64("webui_port", 0);
+            w.kv_str("webui_path", "");
+            w.kv_str("route_hint", "");
+            w.kv_str(
+                "summary",
+                if pid.is_some() {
+                    "运行中 · TC eBPF 透明分流已接管"
+                } else if installed {
+                    "已安装未运行"
+                } else {
+                    "未安装"
+                },
+            );
+            write_logs_array(&mut w, &logs);
+        }
         "prplmesh" => {
             let installed = any_path_exists(
                 sysroot,
@@ -1038,6 +1243,8 @@ pub fn handle_app_config_post(
             "mihomo" => (&["mihomo"], proxy_log_secrets(&load_proxy_meta(sysroot, "mihomo"))),
             "lucky" => (&["lucky"], Vec::new()),
             "ddnsto" => (&["ddnsto", "ddnstod"], load_ddnsto_secrets(sysroot)),
+            "airconnect" => (&["airupnp", "aircast", "airconnect"], Vec::new()),
+            "dae" => (&["dae"], Vec::new()),
             "prplmesh" => (&["prplmesh", "beerocks"], Vec::new()),
             _ => (&["ipsec-gw", "charon", "swanctl"], Vec::new()),
         };
@@ -1067,6 +1274,11 @@ pub fn handle_app_config_post(
             handle_proxy_engine_post(app, &root, &action, sysroot, req_id)
         }
         "lucky" => handle_lucky_post(&action, sysroot, req_id).map(|r| (r, None)),
+        "airconnect" => {
+            super::airconnect::handle_airconnect_post(&root, &action, sysroot, req_id)
+                .map(|r| (r, None))
+        }
+        "dae" => handle_dae_post(&root, &action, sysroot, req_id).map(|r| (r, None)),
         _ => {
             return HttpResponse::error_json(
                 400,

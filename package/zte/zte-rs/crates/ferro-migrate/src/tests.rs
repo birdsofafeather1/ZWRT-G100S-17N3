@@ -258,13 +258,13 @@ fn suite1_fresh_g100s_17n3() {
     assert_eq!(r_main.end_schema, CURRENT_SCHEMA);
     assert_eq!(r_main.last_firmware, "6.0.0");
 
-    // LAN IP = 192.168.100.1, br-lan vlan_filtering = 0, fttr0 bridged
+    // LAN IP = 192.168.8.1, br-lan vlan_filtering = 0, fttr0 NOT bridged when zte_fttr disabled
     let net = root.uci("network");
-    assert_eq!(net.get("lan", "ipaddr"), Some("192.168.100.1"));
+    assert_eq!(net.get("lan", "ipaddr"), Some("192.168.8.1"));
     assert_eq!(net.get("lan", "netmask"), Some("255.255.255.0"));
     assert_eq!(net.get("lan", "auto"), Some("1"));
     assert_eq!(net.get("@device[0]", "vlan_filtering"), Some("0"));
-    assert!(net.get_list("@device[0]", "ports").contains(&"fttr0"));
+    assert!(!net.get_list("@device[0]", "ports").contains(&"fttr0"));
     assert_eq!(net.get("globals", "packet_steering"), Some("0"));
     // DUID-LL MUST use factory MAC, NOT 02:de:ad:be:ef:01!
     assert_eq!(
@@ -293,14 +293,16 @@ fn suite1_fresh_g100s_17n3() {
     assert_eq!(cf.get("@cpufreq[0]", "minfreq"), Some("688128"));
     assert_eq!(cf.get("@cpufreq[0]", "maxfreq"), Some("1200000"));
 
-    // Wi-Fi fresh ZWRT + EHT160 + lowlat + uapsd=1 + mt7996e zte_mru=1
+    // Wi-Fi fresh FerroOS + EHT160 + lowlat + uapsd=1 + mt7996e zte_mru=1
     let wifi = root.uci("wireless");
     assert_eq!(wifi.get("radio0", "country"), Some("CN"));
     assert_eq!(wifi.get("radio0", "htmode"), Some("EHT20"));
     assert_eq!(wifi.get("radio1", "country"), Some("CN"));
     assert_eq!(wifi.get("radio1", "htmode"), Some("EHT160"));
-    assert_eq!(wifi.get("default_radio0", "ssid"), Some("ZWRT"));
-    assert_eq!(wifi.get("default_radio1", "ssid"), Some("ZWRT"));
+    assert_eq!(wifi.get("default_radio0", "ssid"), Some("FerroOS"));
+    assert_eq!(wifi.get("default_radio1", "ssid"), Some("FerroOS"));
+    assert_eq!(wifi.get("default_radio0", "encryption"), Some("psk2+ccmp"));
+    assert_eq!(wifi.get("default_radio0", "key"), Some("12345678"));
     assert_eq!(wifi.get("default_radio1", "disabled"), Some("0"));
     assert_eq!(wifi.get("default_radio1", "dtim_period"), None);
     assert_eq!(wifi.get("default_radio1", "uapsd"), Some("1"));
@@ -360,7 +362,7 @@ fn suite2_fresh_g100p_17n6_and_256m_and_zxen_alias() {
     n6.setup_fresh_base_configs();
     run_phase(n6.path(), Phase::Early).unwrap();
     run_phase(n6.path(), Phase::Main).unwrap();
-    assert_eq!(n6.uci("network").get("lan", "ipaddr"), Some("192.168.1.1"));
+    assert_eq!(n6.uci("network").get("lan", "ipaddr"), Some("192.168.8.1"));
     assert_eq!(n6.uci("system").get("@system[0]", "compat_version"), Some("2.0"));
     assert_eq!(n6.uci("system").get("@system[0]", "zram_size_mb"), Some("256"));
 
@@ -379,7 +381,7 @@ fn suite2_fresh_g100p_17n6_and_256m_and_zxen_alias() {
     p256.setup_fresh_base_configs();
     run_phase(p256.path(), Phase::Early).unwrap();
     run_phase(p256.path(), Phase::Main).unwrap();
-    assert_eq!(p256.uci("network").get("lan", "ipaddr"), Some("192.168.1.1"));
+    assert_eq!(p256.uci("network").get("lan", "ipaddr"), Some("192.168.8.1"));
     assert_eq!(p256.uci("system").get("@system[0]", "compat_version"), Some("1.0"));
     assert_eq!(p256.uci("system").get("@system[0]", "zram_size_mb"), Some("192"));
 
@@ -404,7 +406,7 @@ fn suite2_fresh_g100p_17n6_and_256m_and_zxen_alias() {
     run_phase(zxen.path(), Phase::Early).unwrap();
     run_phase(zxen.path(), Phase::Main).unwrap();
     let net = zxen.uci("network");
-    assert_eq!(net.get("lan", "ipaddr"), Some("192.168.100.1"));
+    assert_eq!(net.get("lan", "ipaddr"), Some("192.168.8.1"));
     assert_eq!(net.get("zx201_conduit", "proto"), Some("none"));
     assert_eq!(net.get("zx201_conduit", "device"), Some("eth0"));
     assert_eq!(zxen.uci("system").get("@system[0]", "compat_version"), Some("2.0"));
@@ -1133,9 +1135,9 @@ fn redteam_regressions_failed_restore_legacy_disabled_phy_defer_prerelease_kmods
     assert!(!rep_e.is_upgrade, "failed restore must fall back to fresh mode");
     let rep_m = run_phase(r_fail.path(), Phase::Main).unwrap();
     assert!(!rep_m.is_upgrade);
-    assert_eq!(r_fail.uci("network").get("lan", "ipaddr"), Some("192.168.100.1"));
+    assert_eq!(r_fail.uci("network").get("lan", "ipaddr"), Some("192.168.8.1"));
     assert_eq!(r_fail.uci("system").get("@system[0]", "timezone"), Some("CST-8"));
-    assert_eq!(r_fail.uci("wireless").get("default_radio1", "ssid"), Some("ZWRT"));
+    assert_eq!(r_fail.uci("wireless").get("default_radio1", "ssid"), Some("FerroOS"));
     assert_eq!(r_fail.uci("wireless").get("default_radio1", "disabled"), Some("0"));
 
     // 2. Legacy & v6.0 single-quoted 10_disable_services parsing + S10 non-re-enable guard (#1250)
@@ -1180,7 +1182,7 @@ fn redteam_regressions_failed_restore_legacy_disabled_phy_defer_prerelease_kmods
     r_phy.setup_fresh_wifi_with_eht160();
     let rep_ok = run_phase(r_phy.path(), Phase::Main).unwrap();
     assert_eq!(rep_ok.end_schema, CURRENT_SCHEMA);
-    assert_eq!(r_phy.uci("wireless").get("default_radio1", "ssid"), Some("ZWRT"));
+    assert_eq!(r_phy.uci("wireless").get("default_radio1", "ssid"), Some("FerroOS"));
     assert_eq!(r_phy.uci("wireless").get("default_radio1", "disabled"), Some("0"));
 
     // 4. R4 prerelease hyphenated version upgrade (v6.0.0-rc1 -> v6.0.0)
@@ -1415,7 +1417,9 @@ fn zx279132_g7615_and_g7615a_migration_respects_1100mhz_syzygy_and_wifi6_isolati
         let w = root.uci("wireless");
         assert_eq!(w.get("radio1", "htmode"), Some("HE80"));
         assert_eq!(w.get("radio1", "country"), Some("CN"));
-        assert_eq!(w.get("default_radio1", "ssid"), Some("ZWRT"));
+        assert_eq!(w.get("default_radio1", "ssid"), Some("FerroOS"));
+        assert_eq!(w.get("default_radio1", "encryption"), Some("psk2+ccmp"));
+        assert_eq!(w.get("default_radio1", "key"), Some("12345678"));
         assert_eq!(w.get("default_radio1", "disabled"), Some("0"));
         // R1: NO zx201_conduit section added
         assert!(root.uci("network").section_by_name("zx201_conduit").is_none());
@@ -1523,13 +1527,13 @@ mtd7: 0d900000 00020000 \"ubi\"
     assert_eq!(main.end_schema, CURRENT_SCHEMA);
     assert!(main.warnings.is_empty(), "unexpected warnings: {:?}", main.warnings);
 
-    // LAN stays 192.168.1.1 (not G100S 192.168.100.1), fttr0 bridged, zx201_conduit preserved
+    // LAN stays 192.168.8.1, fttr0 NOT bridged when zte_fttr disabled, zx201_conduit preserved
     let net = root.uci("network");
-    assert_eq!(net.get("lan", "ipaddr"), Some("192.168.1.1"));
+    assert_eq!(net.get("lan", "ipaddr"), Some("192.168.8.1"));
     assert_eq!(net.get("zx201_conduit", "device"), Some("eth0"));
     assert_eq!(net.get("zx201_conduit", "proto"), Some("none"));
     let br_ports = net.get_list("@device[0]", "ports");
-    assert!(br_ports.contains(&"fttr0"), "expected fttr0 in br-lan: {br_ports:?}");
+    assert!(!br_ports.contains(&"fttr0"), "expected fttr0 omitted when disabled: {br_ports:?}");
 
     // ZRAM configured for 512M/96M-CMA board (192 MiB LZ4)
     let sys = root.uci("system");
@@ -1614,7 +1618,7 @@ mtd4: 0e600000 00020000 \"ubi\"
     assert!(!root.join("/etc/modules.d/mt7996e").exists());
 
     let net = root.uci("network");
-    assert_eq!(net.get("lan", "ipaddr"), Some("192.168.1.1"));
+    assert_eq!(net.get("lan", "ipaddr"), Some("192.168.8.1"));
     assert_eq!(net.get("zx201_conduit", "device"), None);
 
     let sys = root.uci("system");
@@ -2798,4 +2802,74 @@ snapshot.zte_wifi7_mlo.disabled='0'
     assert_eq!(w_after_optin.get("zte_wifi7_mlo", "gcmp256"), Some("1"));
     assert_eq!(w_after_optin.get("zte_wifi7_mlo", "sae_ext_key"), Some("1"));
     assert_eq!(w_after_optin.get("zte_wifi7_mlo", "beacon_prot"), Some("1"));
+}
+
+#[test]
+fn suite_six_target_models_defaults_upnp_fttr_and_zx279132_minfreq_fix() {
+    const MTD_216M: &str = "\
+dev:    size   erasesize  name
+mtd0: 00300000 00020000 \"u-boot\"
+mtd6: 01000000 00020000 \"kernel\"
+mtd7: 0d800000 00020000 \"ubi\"
+";
+    const MTD_SK: &str = "\
+dev:    size   erasesize  name
+mtd0: 00300000 00020000 \"u-boot\"
+mtd6: 02000000 00020000 \"kernel1\"
+mtd7: 0c400000 00020000 \"ubi\"
+";
+    const MTD_SG: &str = "\
+dev:    size   erasesize  name
+mtd0: 00300000 00020000 \"u-boot\"
+mtd6: 02000000 00020000 \"kernel1\"
+mtd7: 0d300000 00020000 \"ubi\"
+";
+    const MTD_G7615: &str = "\
+dev:    size   erasesize  name
+mtd4: 00c00000 00020000 \"kernel\"
+mtd6: 06800000 00020000 \"rootfs\"
+mtd7: 07d00000 00020000 \"rootfs_data\"
+";
+
+    for (compat, mtd) in [
+        ("zte,f7005tv3", MTD_216M),
+        ("skyworth,sk-d840n", MTD_SK),
+        ("star,sg350h", MTD_SG),
+        ("zte,g7615v2", MTD_216M),
+    ] {
+        let root = TestRoot::new(&compat.replace(',', "_"));
+        root.setup_board(compat, mtd, 524_288, 0, "6.1.5");
+        root.setup_fresh_base_configs();
+        root.add_init_service("miniupnpd", 94, true);
+        root.write(
+            "/etc/config/upnpd",
+            "config upnpd 'config'\n\toption enabled '1'\n\toption secure_mode '1'\n",
+        );
+        if compat == "zte,g7615v2" {
+            root.mkdir("/proc/device-tree/soc/ethernet@19000000/zte,companion-fttr");
+            root.write(
+                "/etc/config/zte_fttr",
+                "config fttr 'global'\n\toption enabled '0'\n\toption auto_bridge '0'\n",
+            );
+        }
+        run_phase(root.path(), Phase::Early).unwrap();
+        let rep = run_phase(root.path(), Phase::Main).unwrap();
+        assert_eq!(rep.end_schema, CURRENT_SCHEMA);
+        assert_eq!(root.uci("network").get("lan", "ipaddr"), Some("192.168.8.1"));
+        assert!(root.is_rc_enabled("miniupnpd"), "{compat} must keep miniupnpd enabled");
+        assert!(!root.uci("network").get_list("@device[0]", "ports").contains(&"fttr0"));
+    }
+
+    // ZX279132 G7615: ferro-base-defaults minfreq='688128' must migrate down to '500000'
+    let g1 = TestRoot::new("g7615-minfreq-fix");
+    g1.setup_board("zte,g7615", MTD_G7615, 524_288, 0, "6.1.5");
+    g1.setup_fresh_base_configs();
+    g1.write(
+        "/etc/config/cpufreq",
+        "config cpufreq\n\toption governor 'performance'\n\toption minfreq '688128'\n\toption maxfreq '1100000'\n",
+    );
+    run_phase(g1.path(), Phase::Early).unwrap();
+    run_phase(g1.path(), Phase::Main).unwrap();
+    assert_eq!(g1.uci("cpufreq").get("@cpufreq[0]", "minfreq"), Some("500000"));
+    assert_eq!(g1.uci("cpufreq").get("@cpufreq[0]", "maxfreq"), Some("1100000"));
 }

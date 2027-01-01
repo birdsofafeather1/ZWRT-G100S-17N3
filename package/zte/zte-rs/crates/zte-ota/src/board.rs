@@ -16,6 +16,10 @@ pub const FIT_HARD_LIMIT_BYTES: u64 = 15 * 1024 * 1024;
 pub const SYZYGY_KERNEL_PARTITION_BYTES: u64 = 12 * 1024 * 1024;
 /// Hard FIT kernel image ceiling on ZX279132 Syzygy `prod-single-104` boards (11.5 MiB).
 pub const SYZYGY_FIT_HARD_LIMIT_BYTES: u64 = 11 * 1024 * 1024 + 512 * 1024;
+/// Stock `zxboot` `kernel1` partition size on SK-D840N / SG350H (32 MiB).
+pub const ZXBOOT_KERNEL_PARTITION_BYTES: u64 = 32 * 1024 * 1024;
+/// Hard FIT kernel image ceiling on stock `zxboot` `kernel1` boards (31.5 MiB).
+pub const ZXBOOT_FIT_HARD_LIMIT_BYTES: u64 = 31 * 1024 * 1024 + 512 * 1024;
 /// Realtek Taurus (`rtl9617c-uboot`) hard FIT `.itb` staging window ceiling (`0x05000000 -> 0x08000000` = 48 MiB).
 pub const TAURUS_ITB_HARD_LIMIT_BYTES: u64 = 48 * 1024 * 1024;
 /// Alias for `TAURUS_ITB_HARD_LIMIT_BYTES` (48 MiB).
@@ -50,6 +54,9 @@ pub enum FlashTopology {
     /// ZX279132 Syzygy `prod-single-104` dual-UBI layout (12 MiB `kernel` + 104 MiB
     /// `rootfs` UBI + 125 MiB `rootfs_data` UBI, no automatic dual-slot OS rollback).
     SyzygyDualUbi104M,
+    /// Stock `zxboot` `kernel1` (32 MiB pure-FIT w/ 480B `0x99999999` header) + concatenated `ubi`
+    /// layout (Skyworth SK-D840N 196 MiB / STAR-NET SG350H 211 MiB).
+    ZxbootConcatUbi,
     /// OpenWrt eMMC GPT `sysupgrade-tar` layout (e.g. GL.iNet GL-MT6000 Flint 2:
     /// GPT `kernel` + `rootfs` partitions with `f2fs`/`ext4` overlay, no `/proc/mtd`).
     EmmcGpt,
@@ -73,6 +80,7 @@ impl FlashTopology {
             Self::SingleUbiNoRescue => "single_ubi_no_rescue",
             Self::SingleUbiWithRescue => "single_ubi_with_rescue",
             Self::SyzygyDualUbi104M => "syzygy_dual_ubi_104m",
+            Self::ZxbootConcatUbi => "zxboot_concat_ubi",
             Self::EmmcGpt => "emmc_gpt",
             Self::FitSysupgrade => "fit_sysupgrade",
             Self::BlockImageEfi => "block_image_efi",
@@ -109,6 +117,7 @@ impl FlashTopology {
     pub const fn kernel_partition_bytes(self) -> u64 {
         match self {
             Self::SyzygyDualUbi104M => SYZYGY_KERNEL_PARTITION_BYTES,
+            Self::ZxbootConcatUbi => ZXBOOT_KERNEL_PARTITION_BYTES,
             Self::FitblkSingleUbi => TAURUS_KERNEL_IMAGE_LIMIT_BYTES,
             Self::BlockImageSdEmmc => ROCKCHIP_BOOT_PARTITION_BYTES,
             _ => KERNEL_PARTITION_BYTES,
@@ -118,6 +127,7 @@ impl FlashTopology {
     pub const fn fit_hard_limit_bytes(self) -> u64 {
         match self {
             Self::SyzygyDualUbi104M => SYZYGY_FIT_HARD_LIMIT_BYTES,
+            Self::ZxbootConcatUbi => ZXBOOT_FIT_HARD_LIMIT_BYTES,
             Self::FitblkSingleUbi => TAURUS_ITB_HARD_LIMIT_BYTES,
             Self::BlockImageSdEmmc => ROCKCHIP_BOOT_PARTITION_BYTES,
             _ => FIT_HARD_LIMIT_BYTES,
@@ -415,6 +425,17 @@ pub fn normalize_board(raw: &str) -> String {
         "zte,g7615a" | "zte_g7615a" | "zte,zxhn-g7615a" | "zte_zxhn-g7615a" => {
             "zte,g7615a".to_string()
         }
+        "zte,f7005tv3" | "zte_f7005tv3" | "zte,zxhn-f7005tv3" | "zte_zxhn-f7005tv3" => {
+            "zte,f7005tv3".to_string()
+        }
+        "skyworth,sk-d840n" | "skyworth_sk-d840n" | "sk-d840n" | "sk-d840" => {
+            "skyworth,sk-d840n".to_string()
+        }
+        "star,sg350h"
+        | "star_sg350h"
+        | "zte,sg351-sg350-v1.1"
+        | "zte,zxslc-sg351-sg350-v1_1"
+        | "sg350h" => "star,sg350h".to_string(),
         "bananapi,bpi-r4" | "bananapi_bpi-r4" => "bananapi,bpi-r4".to_string(),
         "bananapi,bpi-r4-poe"
         | "bananapi_bpi-r4-poe"
@@ -544,6 +565,9 @@ pub fn board_display_label(board: &str) -> &'static str {
         "zte,g7615v2" => "ZTE ZXHN G7615V2 (256M)",
         "zte,g7615" => "ZTE ZXHN G7615 (ZX279132)",
         "zte,g7615a" => "ZTE ZXHN G7615A (ZX279132)",
+        "zte,f7005tv3" => "ZTE ZXHN F7005TV3 (256M)",
+        "skyworth,sk-d840n" => "Skyworth SK-D840N (256M)",
+        "star,sg350h" => "STAR-NET SG350H (256M)",
         "bananapi,bpi-r4" => "Banana Pi BPI-R4 (MT7988A)",
         "bananapi,bpi-r4-poe" => "Banana Pi BPI-R4 PoE 2.5GE (MT7988A)",
         "glinet,gl-mt6000" => "GL.iNet GL-MT6000 Flint 2 (MT7986A)",
@@ -1134,6 +1158,47 @@ fn infer_compat_version_inner(
     let kernel = parts.iter().find(|p| p.name == "kernel");
     let rescue = parts.iter().find(|p| p.name == "rescue");
 
+    if matches!(board, "skyworth,sk-d840n" | "star,sg350h") {
+        let kernel1 = parts.iter().find(|p| p.name == "kernel1");
+        let ubi = parts.iter().find(|p| p.name == "ubi");
+        let (Some(k1), Some(u)) = (kernel1, ubi) else {
+            return (
+                None,
+                "Unsupported zxboot flash layout (requires kernel1 + concatenated ubi)".to_string(),
+            );
+        };
+        let peb_ok =
+            k1.erasesize == u.erasesize && matches!(k1.erasesize, 0x20000 | 0x40000 | 0x80000);
+        let expected_ubi = if board == "skyworth,sk-d840n" {
+            0x0c40_0000u64
+        } else {
+            0x0d30_0000u64
+        };
+        let koff = sysfs_root.and_then(|sr| read_mtd_offset(sr, &k1.dev));
+        let offsets_ok = koff.is_none_or(|ko| ko == 0x0220_0000);
+        if rescue.is_none()
+            && peb_ok
+            && k1.size == 0x0200_0000
+            && offsets_ok
+            && u.size == expected_ubi
+        {
+            return (
+                Some("1.0".to_string()),
+                format!(
+                    "Stock zxboot kernel1 (32 MiB) + {} MiB concat UBI (compat 1.0)",
+                    u.size / (1024 * 1024)
+                ),
+            );
+        }
+        return (
+            None,
+            format!(
+                "Unsupported zxboot layout (kernel1=0x{:08x}, ubi=0x{:08x})",
+                k1.size, u.size
+            ),
+        );
+    }
+
     // ZX279132 Syzygy `prod-single-104` dual-UBI layout:
     // kernel (12 MiB @ 0x00d00000) + rootfs (104 MiB @ 0x01a00000) + rootfs_data (125 MiB @ 0x08200000), PEB 128 KiB.
     if matches!(board, "zte,g7615" | "zte,g7615a") {
@@ -1332,7 +1397,7 @@ fn infer_compat_version_inner(
                 )
             }
         }
-        "zte,g7615v2" => {
+        "zte,g7615v2" | "zte,f7005tv3" => {
             let offsets_ok = match (koff, uoff) {
                 (Some(ko), Some(uo)) => ko == 0x0170_0000 && uo == 0x0270_0000,
                 _ => true,
@@ -1345,12 +1410,16 @@ fn infer_compat_version_inner(
             {
                 (
                     Some("1.0".to_string()),
-                    "256 MiB SPI-NAND / 216 MiB UBI layout (G7615V2 Unicom, compat 1.0)".to_string(),
+                    if board == "zte,f7005tv3" {
+                        "256 MiB SPI-NAND / 216 MiB UBI layout (F7005TV3, compat 1.0)".to_string()
+                    } else {
+                        "256 MiB SPI-NAND / 216 MiB UBI layout (G7615V2 Unicom, compat 1.0)".to_string()
+                    },
                 )
             } else {
                 (
                     None,
-                    format!("Unsupported G7615V2 256M UBI layout (ubi=0x{:08x})", u.size),
+                    format!("Unsupported {board} 256M UBI layout (ubi=0x{:08x})", u.size),
                 )
             }
         }
@@ -1474,6 +1543,12 @@ fn classify_flash_topology(board: &str, compat: Option<&str>) -> FlashTopology {
     if matches!(board, "zte,g7615" | "zte,g7615a") {
         return match compat {
             Some("1.0") => FlashTopology::SyzygyDualUbi104M,
+            _ => FlashTopology::Unsupported,
+        };
+    }
+    if matches!(board, "skyworth,sk-d840n" | "star,sg350h") {
+        return match compat {
+            Some("1.0") => FlashTopology::ZxbootConcatUbi,
             _ => FlashTopology::Unsupported,
         };
     }

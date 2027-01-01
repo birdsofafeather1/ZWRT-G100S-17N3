@@ -161,67 +161,91 @@ pub fn load_factory_info(force_refresh: bool) -> Result<FactoryInfo, i32> {
         }
     }
 
-    const PART_NAMES: &[&str] = &["parameter tags", "parameter_tags", "tagparam"];
-    let mut matched: Option<(&str, String, String)> = None;
-    for &pname in PART_NAMES {
-        if let Some((dev, idx)) = find_mtd_dev(pname) {
-            matched = Some((pname, dev, idx));
-            break;
-        }
-    }
-
-    let (matched_part, dev_path, idx_name) = match matched {
-        Some(m) => m,
-        None => return Err(-ENOENT),
-    };
-
-    let mut res: Result<FactoryInfo, i32> = Err(-ENOENT);
+    const PART_NAMES: &[&str] = &[
+        "parameter tags",
+        "parameter_tags",
+        "tagparam",
+        "wlan",
+        "wlan_ext",
+        "middleware",
+    ];
     let direct_path = sysfs::resolve_path("/tagparam/paramtag");
+    let mut last_err: i32 = -ENOENT;
+    let mut found_any = false;
+    let mut res: Result<FactoryInfo, i32> = Err(-ENOENT);
+    let mut matched_idx = String::new();
+
     if direct_path.exists() {
         if let Some(s) = direct_path.to_str() {
-            res = parse_paramtag_file(s);
+            if let Ok(info) = parse_paramtag_file(s) {
+                res = Ok(info);
+            }
         }
     }
 
-    #[cfg(target_os = "linux")]
-    if res.is_err() {
+    for &pname in PART_NAMES {
+        if res.is_ok() {
+            break;
+        }
+        let Some((dev_path, idx_name)) = find_mtd_dev(pname) else {
+            continue;
+        };
+        found_any = true;
+        let mut part_res: Result<FactoryInfo, i32> = Err(-ENOENT);
+
+        #[cfg(target_os = "linux")]
         if let Some(num_str) = idx_name.strip_prefix("mtd") {
             if let Ok(idx_num) = num_str.parse::<u32>() {
                 let blk_dev = format!("/dev/mtdblock{idx_num}");
                 if !Path::new(&blk_dev).exists() {
                     let _ = mknod_blk(&blk_dev, 31, idx_num);
                 }
-                let mtd_src = format!("mtd:{matched_part}");
+                let mtd_src = format!("mtd:{pname}");
                 let pid = unsafe { libc_ffi::getpid() };
-                let mnt_dir = format!("/tmp/zte-paramtag-{pid}");
+                let mnt_dir = format!("/tmp/zte-paramtag-{pid}-{idx_num}");
                 if fs::create_dir(&mnt_dir).is_ok() {
                     let mounted = mount_jffs2_ro(&blk_dev, &mnt_dir).is_ok()
                         || mount_jffs2_ro(&mtd_src, &mnt_dir).is_ok()
                         || mount_jffs2_ro(&idx_name, &mnt_dir).is_ok();
                     if mounted {
                         let p1 = format!("{mnt_dir}/tagparam/paramtag");
-                        res = parse_paramtag_file(&p1);
-                        if res.is_err() {
+                        part_res = parse_paramtag_file(&p1);
+                        if part_res.is_err() {
                             let p2 = format!("{mnt_dir}/paramtag");
-                            res = parse_paramtag_file(&p2);
+                            part_res = parse_paramtag_file(&p2);
                         }
-                        cache_bosa_calib_from_mount(Path::new(&mnt_dir), &idx_name, matched_part);
+                        cache_bosa_calib_from_mount(Path::new(&mnt_dir), &idx_name, pname);
                         let _ = umount_path(&mnt_dir);
                     }
                     let _ = fs::remove_dir(&mnt_dir);
                 }
             }
         }
-    }
-    #[cfg(not(target_os = "linux"))]
-    let _ = matched_part;
+        #[cfg(not(target_os = "linux"))]
+        let _ = pname;
 
-    if res.is_err() {
-        res = parse_paramtag_file(&dev_path);
+        if part_res.is_err() {
+            part_res = parse_paramtag_file(&dev_path);
+        }
+
+        match part_res {
+            Ok(info) => {
+                res = Ok(info);
+                matched_idx = idx_name;
+                break;
+            }
+            Err(e) => {
+                last_err = e;
+            }
+        }
     }
 
-    let mut out = res?;
-    out.param_part = idx_name;
+    if !found_any && res.is_err() {
+        return Err(-ENOENT);
+    }
+
+    let mut out = res.map_err(|_| last_err)?;
+    out.param_part = matched_idx;
     if out.model.is_empty() {
         if let Some(m) = read_sysinfo_model() {
             out.model = m;
