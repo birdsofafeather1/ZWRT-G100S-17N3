@@ -1,0 +1,1027 @@
+# SPDX-License-Identifier: GPL-2.0-only
+name: Multi-Platform Firmware Matrix Build
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: >-
+          Comma-separated targets or presets: all, routers, x86, filogic, rockchip, zte, zte-user6, taurus,
+          or individual IDs (x86_64, bpi-r4, gl-mt6000, redmi-ax6000, zenwifi-bt8, gl-mt3600be,
+          nanopi-r6s, nanopi-r5s, zte-g100, zte-g7715v5, zte-f7015tv3, zte-f7005tv3, zte-g7615v2,
+          zte-g7615-132, skyworth-sk-d840n, star-sg350h, taurus-tyfza1, taurus-pt1500, taurus-pt1570, taurus-tyfca1)
+        type: string
+        required: true
+        default: 'x86_64,bpi-r4,gl-mt6000,nanopi-r6s'
+      release_tag:
+        description: 'Release version tag (e.g. v6.1.5; auto-derived on tag push or defaults to v6.1.5-ci)'
+        type: string
+        required: false
+        default: ''
+      openwrt_tag:
+        description: 'Upstream OpenWrt tag for Filogic / Rockchip / x86_64 overlay builds'
+        type: string
+        required: false
+        default: 'v25.12.6'
+      taurus_upstream:
+        description: 'Upstream tree for Realtek Taurus (RTL9617C / RTL9607DM) builds'
+        type: choice
+        required: false
+        default: 'crysister'
+        options:
+          - crysister
+          - openonu
+      channel:
+        description: 'OTA manifest channel for generated candidate ota/latest.json'
+        type: choice
+        required: false
+        default: 'stable'
+        options:
+          - stable
+          - beta
+      dry_run:
+        description: 'Validate matrix resolution, defconfigs, and zero-LuCI guards without compiling OpenWrt'
+        type: boolean
+        required: false
+        default: false
+      publish_release:
+        description: 'Create/update a Draft GitHub Release with collected artifacts (always true on tag push)'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ferroos-build-matrix-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  plan:
+    name: Resolve Build Matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      release_tag: ${{ steps.resolve.outputs.release_tag }}
+      build_id: ${{ steps.resolve.outputs.build_id }}
+      openwrt_tag: ${{ steps.resolve.outputs.openwrt_tag }}
+      taurus_upstream: ${{ steps.resolve.outputs.taurus_upstream }}
+      channel: ${{ steps.resolve.outputs.channel }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+      publish_release: ${{ steps.resolve.outputs.publish_release }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout FerroOS
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Resolve target matrix & validate inputs
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TARGETS: ${{ inputs.targets }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          INPUT_OPENWRT_TAG: ${{ inputs.openwrt_tag }}
+          INPUT_TAURUS_UPSTREAM: ${{ inputs.taurus_upstream }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_PUBLISH_RELEASE: ${{ inputs.publish_release }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          CATALOG = {
+              # --- Universal x86_64 ---
+              "x86_64": {
+                  "id": "x86_64",
+                  "name": "Universal x86_64 (EFI/BIOS Combined)",
+                  "family": "x86_64",
+                  "category_dir": "x86_64",
+                  "build_mode": "openwrt-overlay",
+                  "openwrt_target": "x86",
+                  "openwrt_subtarget": "64",
+                  "profile": "generic",
+                  "defconfig": "configs/ferroos-x86-64.defconfig",
+                  "rust_target": "x86_64-unknown-linux-musl",
+                  "artifact_patterns": ["*generic-squashfs-combined-efi.img.gz", "*generic-squashfs-combined.img.gz", "*.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              # --- MediaTek Filogic (ARM64 Routers) ---
+              "bpi-r4": {
+                  "id": "bpi-r4",
+                  "name": "Banana Pi BPI-R4 (MT7988A 10G Wi-Fi 7)",
+                  "family": "filogic",
+                  "category_dir": "filogic",
+                  "build_mode": "openwrt-overlay",
+                  "openwrt_target": "mediatek",
+                  "openwrt_subtarget": "filogic",
+                  "profile": "bananapi_bpi-r4",
+                  "defconfig": "configs/ferroos-bpi-r4.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*bpi-r4*-sysupgrade.itb", "*bpi-r4*-sdcard.img.gz", "*bpi-r4*.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": True,
+              },
+              "gl-mt6000": {
+                  "id": "gl-mt6000",
+                  "name": "GL.iNet Flint 2 GL-MT6000 (MT7986A 2.5G eMMC)",
+                  "family": "filogic",
+                  "category_dir": "filogic",
+                  "build_mode": "openwrt-overlay",
+                  "openwrt_target": "mediatek",
+                  "openwrt_subtarget": "filogic",
+                  "profile": "glinet_gl-mt6000",
+                  "defconfig": "configs/ferroos-gl-mt6000.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*gl-mt6000*-sysupgrade.bin", "*gl-mt6000*-factory.bin", "*gl-mt6000*.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "redmi-ax6000": {
+                  "id": "redmi-ax6000",
+                  "name": "Xiaomi Redmi AX6000 U-Boot mod (MT7986A)",
+                  "family": "filogic",
+                  "category_dir": "filogic",
+                  "build_mode": "openwrt-overlay",
+                  "openwrt_target": "mediatek",
+                  "openwrt_subtarget": "filogic",
+                  "profile": "xiaomi_redmi-router-ax6000-ubootmod",
+                  "defconfig": "configs/ferroos-redmi-ax6000.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*redmi-router-ax6000*-sysupgrade.itb", "*redmi-router-ax6000*-factory.ubi", "*redmi-router-ax6000*-bl31-uboot.fip", "*redmi-router-ax6000*.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "zenwifi-bt8": {
+                  "id": "zenwifi-bt8",
+                  "name": "ASUS ZenWiFi BT8 (MT7988D Wi-Fi 7)",
+                  "family": "filogic",
+                  "category_dir": "filogic",
+                  "build_mode": "openwrt-overlay",
+                  "openwrt_target": "mediatek",
+                  "openwrt_subtarget": "filogic",
+                  "profile": "asus_zenwifi-bt8",
+                  "defconfig": "configs/ferroos-zenwifi-bt8.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*zenwifi-bt8*-sysupgrade.bin", "*zenwifi-bt8*-sysupgrade.itb", "*zenwifi-bt8*-factory.bin", "*zenwifi-bt8*.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": True,
+              },
+              "gl-mt3600be": {
+                  "id": "gl-mt3600be",
+                  "name": "GL.iNet GL-MT3600BE (MT7987A Wi-Fi 7)",
+                  "family": "filogic",
+                  "category_dir": "filogic",
+                  "build_mode": "openwrt-overlay",
+                  "openwrt_target": "mediatek",
+                  "openwrt_subtarget": "filogic",
+                  "profile": "glinet_gl-mt3600be",
+                  "defconfig": "configs/ferroos-gl-mt3600be.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*gl-mt3600be*-sysupgrade.bin", "*gl-mt3600be*.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": True,
+              },
+              # --- Rockchip ARMv8 (ARM64 2.5G Soft-Routers) ---
+              "nanopi-r6s": {
+                  "id": "nanopi-r6s",
+                  "name": "FriendlyElec NanoPi R6S / R6C (RK3588S)",
+                  "family": "rockchip",
+                  "category_dir": "rockchip",
+                  "build_mode": "openwrt-overlay",
+                  "openwrt_target": "rockchip",
+                  "openwrt_subtarget": "armv8",
+                  "profile": "friendlyarm_nanopi-r6s",
+                  "defconfig": "configs/ferroos-nanopi-r6s.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*nanopi-r6s*-sysupgrade.img.gz", "*nanopi-r6c*-sysupgrade.img.gz", "*nanopi-r6*.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "nanopi-r5s": {
+                  "id": "nanopi-r5s",
+                  "name": "FriendlyElec NanoPi R5S (RK3568)",
+                  "family": "rockchip",
+                  "category_dir": "rockchip",
+                  "build_mode": "openwrt-overlay",
+                  "openwrt_target": "rockchip",
+                  "openwrt_subtarget": "armv8",
+                  "profile": "friendlyarm_nanopi-r5s",
+                  "defconfig": "configs/ferroos-nanopi-r5s.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*nanopi-r5s*-sysupgrade.img.gz", "*nanopi-r5s*.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              # --- ZTE ZX279133 / ZX279132 (In-Tree Optical Modems) ---
+              "zte-g100": {
+                  "id": "zte-g100",
+                  "name": "ZTE G100S-17N3 & G100P-17N6 (ZX279133 Flagship)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte-dual",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "zte_g100s-17n3",
+                  "defconfig": "configs/g100s-17n3-istoreos-25.12.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*g100*-sysupgrade.bin", "FerroOS-G100-*.bin", "*g100*-initramfs*.itb", "*g100*.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "zte-g7715v5": {
+                  "id": "zte-g7715v5",
+                  "name": "ZTE ZXHN G7715V5 (ZX279133 QCN9224 Wi-Fi 7)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "zte_g7715v5",
+                  "defconfig": "configs/ferroos-g7715v5.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*g7715v5*-sysupgrade.bin", "*g7715v5*.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "zte-f7015tv3": {
+                  "id": "zte-f7015tv3",
+                  "name": "ZTE ZXHN F7015TV3 (ZX279133 2.5G Wired)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "zte_f7015tv3",
+                  "defconfig": "configs/ferroos-f7015tv3.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*f7015tv3*-sysupgrade.bin", "*f7015tv3*.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "zte-f7005tv3": {
+                  "id": "zte-f7005tv3",
+                  "name": "ZTE ZXHN F7005TV3 (ZX279133 2.5G Wired-Only)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "zte_f7005tv3",
+                  "defconfig": "configs/ferroos-f7005tv3.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*zte_f7005tv3*-sysupgrade.bin", "*zte_f7005tv3*-initramfs*.itb", "*zte_f7005tv3.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "zte-g7615v2": {
+                  "id": "zte-g7615v2",
+                  "name": "ZTE ZXHN G7615V2 / G7615V2-G-C (ZX279133 Wi-Fi 6 + FTTR)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "zte_g7615v2",
+                  "defconfig": "configs/ferroos-g7615v2.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*zte_g7615v2*-sysupgrade.bin", "*zte_g7615v2*-initramfs*.itb", "*zte_g7615v2.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "zte-g7615-132": {
+                  "id": "zte-g7615-132",
+                  "name": "ZTE ZXHN G7615 / G7615A (ZX279132 Syzygy Dual-UBI)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "zte_g7615",
+                  "defconfig": "configs/ferroos-g7615-132.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*zte_g7615-squashfs-sysupgrade.bin", "*zte_g7615-initramfs*.itb", "*zte_g7615.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "skyworth-sk-d840n": {
+                  "id": "skyworth-sk-d840n",
+                  "name": "Skyworth SK-D840N (ZX279133 zxboot 32M + 196M UBI)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "skyworth_sk-d840n",
+                  "defconfig": "configs/ferroos-sk-d840n.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*skyworth_sk-d840n*-sysupgrade.bin", "*skyworth_sk-d840n*-initramfs*.itb", "*skyworth_sk-d840n.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              "star-sg350h": {
+                  "id": "star-sg350h",
+                  "name": "STAR SG350H (ZX279133 zxboot 32M + 211M UBI)",
+                  "family": "zte",
+                  "category_dir": "zte",
+                  "build_mode": "in-tree-zte",
+                  "openwrt_target": "zte",
+                  "openwrt_subtarget": "zx279133",
+                  "profile": "star_sg350h",
+                  "defconfig": "configs/ferroos-sg350h.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*star_sg350h*-sysupgrade.bin", "*star_sg350h*-initramfs*.itb", "*star_sg350h.manifest"],
+                  "max_size_mb": 64,
+                  "needs_wed_overlay": False,
+              },
+              # --- Realtek Taurus (RTL9617C / RTL9607DM Optical Modems) ---
+              "taurus-tyfza1": {
+                  "id": "taurus-tyfza1",
+                  "name": "Tianyi TYFZA1 2.5G (RTL9617C FTTR + Wi-Fi 6)",
+                  "family": "taurus",
+                  "category_dir": "taurus",
+                  "build_mode": "taurus-overlay",
+                  "openwrt_target": "taurus",
+                  "openwrt_subtarget": "generic",
+                  "profile": "tianyi_tyfza1_2p5g",
+                  "defconfig": "configs/ferroos-tyfza1.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*tyfza1*-sysupgrade.itb", "*tyfza1*-recovery.itb", "*tyfza1*.manifest"],
+                  "max_size_mb": 48,
+                  "needs_wed_overlay": False,
+              },
+              "taurus-pt1500": {
+                  "id": "taurus-pt1500",
+                  "name": "Youhua PT1500-H10 2.5G (RTL9617C Wired-Only)",
+                  "family": "taurus",
+                  "category_dir": "taurus",
+                  "build_mode": "taurus-overlay",
+                  "openwrt_target": "taurus",
+                  "openwrt_subtarget": "generic",
+                  "profile": "youhua_pt1500_h10_2p5g",
+                  "defconfig": "configs/ferroos-pt1500.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*pt1500*-sysupgrade.itb", "*pt1500*-recovery.itb", "*pt1500*.manifest"],
+                  "max_size_mb": 48,
+                  "needs_wed_overlay": False,
+              },
+              "taurus-pt1570": {
+                  "id": "taurus-pt1570",
+                  "name": "Youhua PT1570-H10 2.5G (RTL9617C Wi-Fi 6)",
+                  "family": "taurus",
+                  "category_dir": "taurus",
+                  "build_mode": "taurus-overlay",
+                  "openwrt_target": "taurus",
+                  "openwrt_subtarget": "generic",
+                  "profile": "youhua_pt1570_h10_ct_2p5g",
+                  "defconfig": "configs/ferroos-pt1570.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*pt1570*-sysupgrade.itb", "*pt1570*-recovery.itb", "*pt1570*.manifest"],
+                  "max_size_mb": 48,
+                  "needs_wed_overlay": False,
+              },
+              "taurus-tyfca1": {
+                  "id": "taurus-tyfca1",
+                  "name": "Tianyi TYFCA1 2.5G (RTL9607DM GPON/EPON)",
+                  "family": "taurus",
+                  "category_dir": "taurus",
+                  "build_mode": "taurus-overlay",
+                  "openwrt_target": "taurus",
+                  "openwrt_subtarget": "generic",
+                  "profile": "tianyi_tyfca1_2p5g",
+                  "defconfig": "configs/ferroos-tyfca1.defconfig",
+                  "rust_target": "aarch64-unknown-linux-musl",
+                  "artifact_patterns": ["*tyfca1*-sysupgrade.itb", "*tyfca1*-recovery.itb", "*tyfca1*.manifest"],
+                  "max_size_mb": 48,
+                  "needs_wed_overlay": False,
+              },
+          }
+
+          PRESETS = {
+              "all": list(CATALOG.keys()),
+              "routers": ["x86_64", "bpi-r4", "gl-mt6000", "redmi-ax6000", "zenwifi-bt8", "gl-mt3600be", "nanopi-r6s", "nanopi-r5s"],
+              "x86": ["x86_64"],
+              "filogic": ["bpi-r4", "gl-mt6000", "redmi-ax6000", "zenwifi-bt8", "gl-mt3600be"],
+              "rockchip": ["nanopi-r6s", "nanopi-r5s"],
+              "zte": [
+                  "zte-g100", "zte-g7715v5", "zte-f7015tv3", "zte-f7005tv3",
+                  "zte-g7615v2", "zte-g7615-132", "skyworth-sk-d840n", "star-sg350h",
+              ],
+              "zte-user6": [
+                  "zte-f7005tv3", "zte-g7615v2", "zte-g7615-132",
+                  "skyworth-sk-d840n", "star-sg350h",
+              ],
+              "taurus": ["taurus-tyfza1", "taurus-pt1500", "taurus-pt1570", "taurus-tyfca1"],
+          }
+
+          event_name = os.environ["EVENT_NAME"]
+          ref_name = os.environ["REF_NAME"]
+          raw_targets = "all" if event_name == "push" else (os.environ.get("INPUT_TARGETS") or "all")
+          selected = []
+          for tok in [t.strip().lower() for t in raw_targets.split(",") if t.strip()]:
+              if tok in PRESETS:
+                  for item in PRESETS[tok]:
+                      if item not in selected:
+                          selected.append(item)
+              elif tok in CATALOG:
+                  if tok not in selected:
+                      selected.append(tok)
+              else:
+                  print(f"::error::Unknown target or preset: {tok!r}. Valid presets={sorted(PRESETS)} targets={sorted(CATALOG)}", file=sys.stderr)
+                  sys.exit(1)
+
+          if not selected:
+              print("::error::No build targets selected.", file=sys.stderr)
+              sys.exit(1)
+
+          build_id = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"], text=True).strip()
+          if not re.fullmatch(r"[0-9a-f]{40}", build_id):
+              print(f"::error::Invalid git commit SHA: {build_id!r}", file=sys.stderr)
+              sys.exit(1)
+
+          if event_name == "push" and ref_name.startswith("v"):
+              release_tag = ref_name
+              publish_release = "true"
+          else:
+              release_tag = (os.environ.get("INPUT_RELEASE_TAG") or "").strip() or f"v6.1.5-ci-{build_id[:8]}"
+              publish_release = "true" if os.environ.get("INPUT_PUBLISH_RELEASE", "").lower() == "true" else "false"
+
+          if not re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", release_tag):
+              print(f"::error::Invalid release_tag format: {release_tag!r}", file=sys.stderr)
+              sys.exit(1)
+
+          openwrt_tag = (os.environ.get("INPUT_OPENWRT_TAG") or "v25.12.6").strip()
+          if not re.fullmatch(r"v?[0-9A-Za-z._-]+", openwrt_tag):
+              print(f"::error::Invalid openwrt_tag format: {openwrt_tag!r}", file=sys.stderr)
+              sys.exit(1)
+
+          taurus_upstream = (os.environ.get("INPUT_TAURUS_UPSTREAM") or "crysister").strip()
+          channel = (os.environ.get("INPUT_CHANNEL") or "stable").strip()
+          dry_run = "true" if os.environ.get("INPUT_DRY_RUN", "").lower() == "true" else "false"
+
+          matrix_entries = [CATALOG[tid] for tid in selected]
+          out_path = Path(os.environ["GITHUB_OUTPUT"])
+          with out_path.open("a", encoding="utf-8") as fh:
+              fh.write(f"matrix={json.dumps(matrix_entries, separators=(',', ':'))}\n")
+              fh.write(f"release_tag={release_tag}\n")
+              fh.write(f"build_id={build_id}\n")
+              fh.write(f"openwrt_tag={openwrt_tag}\n")
+              fh.write(f"taurus_upstream={taurus_upstream}\n")
+              fh.write(f"channel={channel}\n")
+              fh.write(f"dry_run={dry_run}\n")
+              fh.write(f"publish_release={publish_release}\n")
+
+          print(f"Resolved {len(matrix_entries)} target(s) for {release_tag} ({build_id[:12]}): {', '.join(selected)}")
+          PY
+
+  build:
+    name: Build ${{ matrix.target.id }} (${{ matrix.target.family }})
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        target: ${{ fromJson(needs.plan.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET_ID: ${{ matrix.target.id }}
+      TARGET_NAME: ${{ matrix.target.name }}
+      TARGET_FAMILY: ${{ matrix.target.family }}
+      CATEGORY_DIR: ${{ matrix.target.category_dir }}
+      BUILD_MODE: ${{ matrix.target.build_mode }}
+      OPENWRT_TARGET: ${{ matrix.target.openwrt_target }}
+      OPENWRT_SUBTARGET: ${{ matrix.target.openwrt_subtarget }}
+      DEVICE_PROFILE: ${{ matrix.target.profile }}
+      DEFCONFIG_PATH: ${{ matrix.target.defconfig }}
+      RUST_TARGET: ${{ matrix.target.rust_target }}
+      MAX_SIZE_MB: ${{ matrix.target.max_size_mb }}
+      NEEDS_WED_OVERLAY: ${{ matrix.target.needs_wed_overlay }}
+      ARTIFACT_PATTERNS_JSON: ${{ toJson(matrix.target.artifact_patterns) }}
+      RELEASE_TAG: ${{ needs.plan.outputs.release_tag }}
+      BUILD_ID: ${{ needs.plan.outputs.build_id }}
+      OPENWRT_TAG: ${{ needs.plan.outputs.openwrt_tag }}
+      TAURUS_UPSTREAM: ${{ needs.plan.outputs.taurus_upstream }}
+      DRY_RUN: ${{ needs.plan.outputs.dry_run }}
+    steps:
+      - name: Checkout FerroOS
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate defconfig & zero-LuCI invariants
+        run: |
+          set -euo pipefail
+          test -f "$DEFCONFIG_PATH" || { echo "::error::Missing defconfig: $DEFCONFIG_PATH"; exit 1; }
+          if [[ "$DEFCONFIG_PATH" == configs/ferroos-*.defconfig ]]; then
+            if grep -Eq '^CONFIG_PACKAGE_luci(-|=)' "$DEFCONFIG_PATH"; then
+              echo "::error::$DEFCONFIG_PATH must contain ZERO LuCI packages!"
+              exit 1
+            fi
+          fi
+          if [[ "$TARGET_FAMILY" == "filogic" ]]; then
+            if grep -qx 'CONFIG_PACKAGE_kmod-crypto-hw-safexcel=y' "$DEFCONFIG_PATH"; then
+              echo "::error::Filogic defconfig must disable kmod-crypto-hw-safexcel by default (use ARMv8-CE)."
+              exit 1
+            fi
+          fi
+          echo "OK: Validated $DEFCONFIG_PATH for $TARGET_ID ($BUILD_MODE)."
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "[dry-run] Skipping OpenWrt compilation for $TARGET_ID."
+          fi
+
+      - name: Maximize GitHub runner disk space
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+          df -h .
+          free -h
+
+      - name: Install OpenWrt 25.12 & LLVM/Clang build prerequisites
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler file flex gawk gettext \
+            git gnutls-dev gperf haveged help2man intltool kmod libelf-dev libglib2.0-dev \
+            libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
+            libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm mkisofs \
+            ninja-build openssl p7zip p7zip-full patch pkgconf python3 python3-nacl \
+            python3-yaml libjson-c-dev python3-ply python3-docutils python3-pyelftools \
+            qemu-utils re2c rsync scons squashfs-tools swig texinfo unzip wget xmlto \
+            xxd xz-utils zlib1g-dev zstd
+
+      - name: Setup Rust cross-compilation target & Node.js
+        if: env.DRY_RUN != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target.rust_target }}
+
+      - name: Setup Node.js 22 for ferro-web build
+        if: env.DRY_RUN != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Go bootstrap SDK (in-tree ZTE builds)
+        if: env.DRY_RUN != 'true' && matrix.target.family == 'zte'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.6'
+          cache: false
+
+      - name: Build ferro-web frontend assets
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          node package/zte/ferro-web/scripts/build.mjs
+
+      - name: Compile OpenWrt 25.12 overlay target (x86_64 / Filogic / Rockchip)
+        if: env.DRY_RUN != 'true' && matrix.target.build_mode == 'openwrt-overlay'
+        run: |
+          set -euo pipefail
+          FERRO_ROOT="$PWD"
+          OWRT_DIR="$RUNNER_TEMP/openwrt-${TARGET_ID}"
+          FERRO_FEED="$RUNNER_TEMP/ferroos-feed-${TARGET_ID}"
+          git clone --branch "$OPENWRT_TAG" --depth 1 https://github.com/openwrt/openwrt.git "$OWRT_DIR"
+
+          mkdir -p "$FERRO_FEED"
+          for rel in package/zte/zte-core package/zte/zte-rs package/zte/ferro-web package/zte/ferro-ipsec-gw package/zte/ddns-scripts-alidns; do
+            if [ -d "$FERRO_ROOT/$rel" ]; then
+              ln -s "$FERRO_ROOT/$rel" "$FERRO_FEED/$(basename "$rel")"
+            fi
+          done
+
+          cd "$OWRT_DIR"
+          cp feeds.conf.default feeds.conf
+          printf '\nsrc-link ferroos %s\n' "$FERRO_FEED" >> feeds.conf
+
+          mkdir -p files/etc files/etc/modules.d
+          printf '%s\n' "${RELEASE_TAG#v}" > files/etc/zwrt_version
+          printf '%s\n' "$BUILD_ID" > files/etc/zwrt_build
+          if [ "$NEEDS_WED_OVERLAY" = "true" ]; then
+            printf 'mt7996e wed_enable=1\n' > files/etc/modules.d/99-ferro-mt7996-wed
+          fi
+
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          ./scripts/feeds install -p ferroos -f zte-core ferro-web ferro-ipsec-gw ddns-scripts-alidns
+
+          cp "$FERRO_ROOT/$DEFCONFIG_PATH" .config
+          make defconfig
+          if grep -Eq '^CONFIG_PACKAGE_luci=' .config; then
+            echo "::error::Post-defconfig guard failed: LuCI was re-enabled for $TARGET_ID!"
+            exit 1
+          fi
+
+          jobs="$(nproc)"
+          if (( jobs > 4 )); then jobs=4; fi
+          make -j"$jobs" download
+          make -j"$jobs" ZWRT_BUILD_ID="$BUILD_ID" || make -j1 ZWRT_BUILD_ID="$BUILD_ID" V=s
+          echo "OUT_DIR=$OWRT_DIR/bin/targets/$OPENWRT_TARGET/$OPENWRT_SUBTARGET" >> "$GITHUB_ENV"
+
+      - name: Compile Realtek Taurus overlay target (RTL9617C / RTL9607DM)
+        if: env.DRY_RUN != 'true' && matrix.target.build_mode == 'taurus-overlay'
+        run: |
+          set -euo pipefail
+          WORKDIR="$RUNNER_TEMP/taurus-${TARGET_ID}"
+          jobs="$(nproc)"
+          if (( jobs > 4 )); then jobs=4; fi
+          extra_flags=()
+          if [[ "$TARGET_ID" == "taurus-tyfza1" ]]; then
+            extra_flags+=(--with-fttr)
+          elif [[ "$TARGET_ID" == "taurus-pt1500" ]]; then
+            extra_flags+=(--no-wfo)
+          fi
+          ZWRT_BUILD_ID="$BUILD_ID" bash tools/multi-board/build-taurus.sh \
+            --upstream "$TAURUS_UPSTREAM" \
+            --profile "$DEVICE_PROFILE" \
+            --defconfig "$PWD/$DEFCONFIG_PATH" \
+            --workdir "$WORKDIR" \
+            --jobs "$jobs" \
+            "${extra_flags[@]}"
+          target_dir="taurus"
+          if [[ "$TAURUS_UPSTREAM" == "openonu" ]]; then
+            target_dir="rtl9617c"
+          fi
+          echo "OUT_DIR=$WORKDIR/${TAURUS_UPSTREAM}-src/bin/targets/${target_dir}/generic" >> "$GITHUB_ENV"
+
+      - name: Compile in-tree ZTE ZX279133 / ZX279132 target
+        if: env.DRY_RUN != 'true' && (matrix.target.build_mode == 'in-tree-zte' || matrix.target.build_mode == 'in-tree-zte-dual')
+        env:
+          APK_SIGNING_KEY_PEM: ${{ secrets.APK_SIGNING_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          if [ -f scripts/zwrt/prepare-ksmbd.py ]; then
+            python3 -B scripts/zwrt/prepare-ksmbd.py --root "$PWD"
+          fi
+          for prep in \
+            tools/g100s-17n3/prepare-cpufreq.sh \
+            tools/g100s-17n3/prepare-ttyd.sh \
+            tools/g100s-17n3/prepare-ddns.sh; do
+            [ -x "$prep" ] && "$prep"
+          done
+          go_root="$(go env GOROOT)"
+          printf 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="%s"\n' "$go_root" > "$RUNNER_TEMP/go.config"
+
+          if [[ "$BUILD_MODE" == "in-tree-zte-dual" ]] && [ -x tools/g100s-17n3/prepare-dual-profile.sh ]; then
+            tools/g100s-17n3/prepare-dual-profile.sh "$RUNNER_TEMP/zte.config" "$RUNNER_TEMP/go.config"
+            cp "$RUNNER_TEMP/zte.config" .config
+          else
+            {
+              echo 'CONFIG_TARGET_ROOTFS_INITRAMFS=y'
+              echo 'CONFIG_TARGET_ROOTFS_INITRAMFS_SEPARATE=y'
+              echo 'CONFIG_TARGET_INITRAMFS_COMPRESSION_XZ=y'
+              echo 'CONFIG_USE_APK=y'
+              echo 'CONFIG_SIGNED_PACKAGES=y'
+              echo 'CONFIG_SIGNATURE_CHECK=y'
+              echo '# CONFIG_BUILDBOT is not set'
+              echo '# CONFIG_ALL_KMODS is not set'
+              echo '# CONFIG_PACKAGE_kmod-tun is not set'
+            } >> "$RUNNER_TEMP/go.config"
+            cat "$DEFCONFIG_PATH" "$RUNNER_TEMP/go.config" > .config
+          fi
+          make defconfig
+
+          umask 077
+          signer_dir="$RUNNER_TEMP/apk-signer-${TARGET_ID}"
+          mkdir -p "$signer_dir"
+          export BUILD_KEY_APK_SEC="$signer_dir/private-key.pem"
+          if [[ -n "$APK_SIGNING_KEY_PEM" ]]; then
+            printf '%s\n' "$APK_SIGNING_KEY_PEM" > "$BUILD_KEY_APK_SEC"
+            unset APK_SIGNING_KEY_PEM
+            echo "Using repository secret APK_SIGNING_KEY_PEM"
+          else
+            openssl ecparam -name prime256v1 -genkey -noout -out "$BUILD_KEY_APK_SEC"
+            echo "Generated ephemeral EC P-256 APK signing key for $TARGET_ID"
+          fi
+          openssl ec -check -noout -in "$BUILD_KEY_APK_SEC" </dev/null >/dev/null
+          openssl pkey -in "$BUILD_KEY_APK_SEC" -pubout -out public-key.pem </dev/null 2>/dev/null
+          chmod 644 public-key.pem
+          cp "$BUILD_KEY_APK_SEC" "$PWD/private-key.pem"
+          chmod 600 "$PWD/private-key.pem"
+          trap 'rm -f -- "$BUILD_KEY_APK_SEC" "$PWD/private-key.pem"' EXIT
+
+          jobs="$(nproc)"
+          if (( jobs > 4 )); then jobs=4; fi
+          ram_jobs="$(awk '/^MemTotal:/ {print int($2 / 2200000)}' /proc/meminfo)"
+          if (( jobs > ram_jobs )); then jobs="$ram_jobs"; fi
+          if (( jobs < 1 )); then jobs=1; fi
+
+          make -j"$jobs" download
+          make -j"$jobs" ZWRT_BUILD_ID="$BUILD_ID" BUILD_KEY_APK_SEC="$BUILD_KEY_APK_SEC" || \
+            make -j1 ZWRT_BUILD_ID="$BUILD_ID" BUILD_KEY_APK_SEC="$BUILD_KEY_APK_SEC" V=s
+          rm -f -- "$BUILD_KEY_APK_SEC" "$PWD/private-key.pem"
+
+          if [[ "$BUILD_MODE" == "in-tree-zte" ]]; then
+            python3 - <<'PY'
+            import os
+            from pathlib import Path
+            import struct
+            import sys
+            import tarfile
+
+            profile = os.environ["DEVICE_PROFILE"]
+            out_dir = Path("bin/targets/zte/zx279133")
+            matches = sorted(out_dir.glob(f"*{profile}-squashfs-sysupgrade.bin"))
+            if not matches:
+                print(f"::error::No sysupgrade image matching *{profile}-squashfs-sysupgrade.bin in {out_dir}", file=sys.stderr)
+                sys.exit(1)
+            sysup = matches[0]
+
+            LIMITS = {
+                "zte_g7615": (12_058_624, "fit"),
+                "zte_g7615v2": (15_728_640, "fit"),
+                "zte_f7015tv3": (15_728_640, "fit"),
+                "zte_g7715v5": (15_728_640, "fit"),
+                "zte_f7005tv3": (16_252_928, "fit"),
+                "skyworth_sk-d840n": (33_030_144, "zxboot"),
+                "star_sg350h": (33_030_144, "zxboot"),
+            }
+            if profile in LIMITS:
+                cap_bytes, kind = LIMITS[profile]
+                with tarfile.open(sysup, "r:*") as tf:
+                    km = next((m for m in tf.getmembers() if m.name.endswith("/kernel")), None)
+                    if km is None:
+                        print(f"::error::Missing */kernel inside {sysup}", file=sys.stderr)
+                        sys.exit(1)
+                    if not (0 < km.size <= cap_bytes):
+                        print(f"::error::Kernel size {km.size} B exceeds {cap_bytes} B limit for {profile}", file=sys.stderr)
+                        sys.exit(1)
+                    kf = tf.extractfile(km)
+                    assert kf is not None
+                    hdr = kf.read(484)
+                if kind == "fit":
+                    if hdr[:4] != b"\xd0\x0d\xfe\xed":
+                        print(f"::error::Expected FDT magic 0xd00dfeed for {profile} kernel, got {hdr[:4].hex()}", file=sys.stderr)
+                        sys.exit(1)
+                else:
+                    if len(hdr) < 484 or hdr[:4] != b"\x99\x99\x99\x99":
+                        print(f"::error::Expected zxboot 0x99999999 header for {profile}, got {hdr[:4].hex()}", file=sys.stderr)
+                        sys.exit(1)
+                    rootfs_size = struct.unpack_from("<I", hdr, 108)[0]
+                    if rootfs_size != 0:
+                        print(f"::error::Expected rootfs_size=0 at offset 108 for {profile}, got {rootfs_size}", file=sys.stderr)
+                        sys.exit(1)
+                    if hdr[480:484] != b"\xd0\x0d\xfe\xed":
+                        print(f"::error::Expected FDT magic 0xd00dfeed at offset 480 for {profile}, got {hdr[480:484].hex()}", file=sys.stderr)
+                        sys.exit(1)
+                print(f"OK: {profile} inner kernel verified ({km.size} B <= {cap_bytes} B, kind={kind})")
+            PY
+
+            if [[ "$TARGET_ID" == "zte-g7615v2" ]]; then
+              ldir="$(ls -d build_dir/target-aarch64_cortex-a53_musl/linux-zte_zx279133/linux-* | head -n 1)"
+              "$ldir/scripts/dtc/dtc" -I dtb -O dts "$ldir/arch/arm64/boot/dts/zte/zx279133-zte-g7615v2.dtb" 2>/dev/null > "$RUNNER_TEMP/g7615v2-final.dts"
+              sysup="$(ls bin/targets/zte/zx279133/*zte_g7615v2-squashfs-sysupgrade.bin | head -n 1)"
+              ./staging_dir/host/bin/fwtool -i "$RUNNER_TEMP/g7615v2-meta.json" "$sysup"
+              python3 tools/g7615v2/verify_artifact.py \
+                --dts "$RUNNER_TEMP/g7615v2-final.dts" \
+                --meta "$RUNNER_TEMP/g7615v2-meta.json" \
+                --sysupgrade "$sysup"
+            fi
+          fi
+          echo "OUT_DIR=$PWD/bin/targets/zte/zx279133" >> "$GITHUB_ENV"
+
+      - name: Stage organized artifacts, enforce size caps & generate SHA256SUMS.txt
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          STAGE_DIR="$RUNNER_TEMP/stage/${CATEGORY_DIR}/${TARGET_ID}"
+          mkdir -p "$STAGE_DIR"
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import shutil
+          import sys
+
+          out_dir = Path(os.environ["OUT_DIR"])
+          stage_dir = Path(os.environ["RUNNER_TEMP"]) / "stage" / os.environ["CATEGORY_DIR"] / os.environ["TARGET_ID"]
+          patterns = json.loads(os.environ["ARTIFACT_PATTERNS_JSON"])
+          max_bytes = int(os.environ["MAX_SIZE_MB"]) * 1024 * 1024
+          target_family = os.environ["TARGET_FAMILY"]
+
+          if not out_dir.is_dir():
+              print(f"::error::Build output directory missing: {out_dir}", file=sys.stderr)
+              sys.exit(1)
+
+          copied = []
+          for pat in patterns:
+              for src in sorted(out_dir.glob(pat)):
+                  if not src.is_file():
+                      continue
+                  dst = stage_dir / src.name
+                  if dst.exists():
+                      continue
+                  size = src.stat().st_size
+                  is_ota_image = src.name.endswith((".bin", ".itb", ".img.gz")) and "recovery" not in src.name and "transit" not in src.name and "sdcard" not in src.name
+                  if is_ota_image and size >= max_bytes and target_family == "taurus":
+                      print(f"::error::Taurus U-Boot cap violated: {src.name} is {size} B >= {max_bytes} B", file=sys.stderr)
+                      sys.exit(1)
+                  if is_ota_image and size > max_bytes:
+                      print(f"::error::Image size cap violated: {src.name} is {size} B > {max_bytes} B", file=sys.stderr)
+                      sys.exit(1)
+                  shutil.copy2(src, dst)
+                  digest = hashlib.sha256(dst.read_bytes()).hexdigest()
+                  copied.append({"filename": dst.name, "size": size, "sha256": digest})
+
+          if not copied:
+              print(f"::error::No matching firmware artifacts found in {out_dir} for patterns {patterns}", file=sys.stderr)
+              sys.exit(1)
+
+          sums_lines = [f"{item['sha256']}  {item['filename']}" for item in sorted(copied, key=lambda x: x["filename"])]
+          (stage_dir / "SHA256SUMS.txt").write_text("\n".join(sums_lines) + "\n", encoding="utf-8")
+          meta = {
+              "target_id": os.environ["TARGET_ID"],
+              "target_name": os.environ["TARGET_NAME"],
+              "family": target_family,
+              "profile": os.environ["DEVICE_PROFILE"],
+              "defconfig": os.environ["DEFCONFIG_PATH"],
+              "release_tag": os.environ["RELEASE_TAG"],
+              "build_id": os.environ["BUILD_ID"],
+              "files": copied,
+          }
+          (stage_dir / "build-meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+          print(f"Staged {len(copied)} file(s) in {stage_dir}")
+          PY
+          ls -lh "$STAGE_DIR"
+
+      - name: Upload per-target build artifacts
+        if: env.DRY_RUN != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ferroos-${{ needs.plan.outputs.release_tag }}-${{ matrix.target.id }}
+          path: ${{ runner.temp }}/stage/${{ matrix.target.category_dir }}/${{ matrix.target.id }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  collect-release:
+    name: Collect SHA256SUMS, Multi-Board OTA Manifest & Draft Release
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.dry_run != 'true' && (needs.build.result == 'success' || needs.build.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.release_tag }}
+      BUILD_ID: ${{ needs.plan.outputs.build_id }}
+      CHANNEL: ${{ needs.plan.outputs.channel }}
+      PUBLISH_RELEASE: ${{ needs.plan.outputs.publish_release }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+    steps:
+      - name: Checkout FerroOS
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download all built target artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ferroos-${{ needs.plan.outputs.release_tag }}-*
+          path: ${{ runner.temp }}/collected
+          merge-multiple: false
+
+      - name: Organize release tree, verify unified SHA256SUMS.txt & build multi-board ota/latest.json
+        run: |
+          set -euo pipefail
+          BUNDLE="$RUNNER_TEMP/release-bundle"
+          FLAT="$BUNDLE/assets"
+          mkdir -p "$FLAT" "$BUNDLE/ota"
+
+          # Copy all firmware & manifest artifacts into flat release asset dir (fail on filename collision)
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import shutil
+          import sys
+
+          collected = Path(os.environ["RUNNER_TEMP"]) / "collected"
+          flat = Path(os.environ["RUNNER_TEMP"]) / "release-bundle" / "assets"
+          entries = {}
+          target_metas = []
+
+          for meta_path in sorted(collected.rglob("build-meta.json")):
+              meta = json.loads(meta_path.read_text(encoding="utf-8"))
+              target_metas.append(meta)
+              src_dir = meta_path.parent
+              for item in meta["files"]:
+                  fname = item["filename"]
+                  src = src_dir / fname
+                  if not src.is_file():
+                      print(f"::error::Missing staged file listed in build-meta.json: {src}", file=sys.stderr)
+                      sys.exit(1)
+                  digest = hashlib.sha256(src.read_bytes()).hexdigest()
+                  if digest != item["sha256"]:
+                      print(f"::error::Corrupted artifact checksum for {fname}", file=sys.stderr)
+                      sys.exit(1)
+                  if fname in entries:
+                      print(f"::error::Duplicate release filename across targets: {fname}", file=sys.stderr)
+                      sys.exit(1)
+                  shutil.copy2(src, flat / fname)
+                  entries[fname] = (digest, src.stat().st_size, meta["target_id"], meta["family"])
+
+          if not entries:
+              print("::error::Zero firmware artifacts were built across the matrix.", file=sys.stderr)
+              sys.exit(1)
+
+          sums_path = flat / "SHA256SUMS.txt"
+          sums_lines = [f"{entries[name][0]}  {name}" for name in sorted(entries)]
+          sums_path.write_text("\n".join(sums_lines) + "\n", encoding="utf-8")
+
+          summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          with summary.open("a", encoding="utf-8") as fh:
+              fh.write(f"## FerroOS Multi-Platform Build Matrix ({os.environ['RELEASE_TAG']})\n\n")
+              fh.write(f"- **Commit**: `{os.environ['BUILD_ID']}`\n")
+              fh.write(f"- **Collected targets**: {len(target_metas)}\n")
+              fh.write(f"- **Total files**: {len(entries)}\n\n")
+              fh.write("| Family | Target | Artifact | Size (MiB) | SHA-256 (prefix) |\n")
+              fh.write("| :--- | :--- | :--- | ---: | :--- |\n")
+              for name in sorted(entries):
+                  digest, sz, tid, fam = entries[name]
+                  fh.write(f"| `{fam}` | `{tid}` | `{name}` | {sz / (1024*1024):.2f} | `{digest[:16]}...` |\n")
+          print(f"Collected {len(entries)} unique release artifact(s) from {len(target_metas)} target(s).")
+          PY
+
+          (cd "$FLAT" && sha256sum -c SHA256SUMS.txt)
+
+          # Generate unified multi-board OTA manifest candidate (for offline usign signing)
+          if [ -f tools/multi-board/gen-multi-ota-manifest.py ]; then
+            ver_num="${RELEASE_TAG#v}"
+            ver_core="${ver_num%%-*}"
+            IFS='.' read -r maj min pat <<< "$ver_core"
+            seq_num=$(( maj * 100 + min * 10 + pat ))
+            base_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
+            python3 -B tools/multi-board/gen-multi-ota-manifest.py \
+              --release-dir "$FLAT" \
+              --tag "$RELEASE_TAG" \
+              --channel "$CHANNEL" \
+              --base-url "$base_url" \
+              --build-id "$BUILD_ID" \
+              --sequence "$seq_num" \
+              --notes "FerroOS ${RELEASE_TAG} multi-platform CI release candidate (awaiting offline usign signature)." \
+              --output "$BUNDLE/ota/latest.json"
+            python3 -B tools/multi-board/gen-multi-ota-manifest.py --verify "$BUNDLE/ota/latest.json"
+          fi
+
+      - name: Upload unified release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ferroos-${{ needs.plan.outputs.release_tag }}-release-bundle
+          path: ${{ runner.temp }}/release-bundle/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Create/update Draft GitHub Release (offline signing required before publish)
+        if: env.PUBLISH_RELEASE == 'true' && needs.build.result == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          BUNDLE="$RUNNER_TEMP/release-bundle"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$BUNDLE"/assets/* "$BUNDLE"/ota/latest.json --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              "$BUNDLE"/assets/* \
+              "$BUNDLE"/ota/latest.json \
+              --draft \
+              --title "FerroOS ${RELEASE_TAG} (Draft — Pending Offline Signing)" \
+              --notes "Automated multi-platform build from commit \`${BUILD_ID}\`. Verify \`SHA256SUMS.txt\`, sign images & \`ota/latest.json\` offline with \`usign\`, and promote out of draft."
+          fi
