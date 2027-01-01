@@ -454,6 +454,10 @@ class UciDefaultsPreservationTests(unittest.TestCase):
             )
 
             # Explicit FTTR opt-in (auto_bridge='1') adds fttr0 on fresh init before sentinel is written
+            (root / "etc/config/ferroos").write_text(
+                "config migration 'migration'\n\toption schema_version '0'\n\toption last_firmware ''\n",
+                encoding="utf-8",
+            )
             (root / "etc/config/system").write_text("config system\n")
             (root / "etc/config/zte_fttr").write_text(
                 "config fttr 'global'\n\toption enabled '1'\n\toption auto_bridge '1'\n"
