@@ -750,75 +750,77 @@ jobs:
           make -j"$jobs" ZWRT_BUILD_ID="$BUILD_ID" BUILD_KEY_APK_SEC="$BUILD_KEY_APK_SEC" || \
             make -j1 ZWRT_BUILD_ID="$BUILD_ID" BUILD_KEY_APK_SEC="$BUILD_KEY_APK_SEC" V=s
           rm -f -- "$BUILD_KEY_APK_SEC" "$PWD/private-key.pem"
-
-          if [[ "$BUILD_MODE" == "in-tree-zte" ]]; then
-            python3 - <<'PY'
-            import os
-            from pathlib import Path
-            import struct
-            import sys
-            import tarfile
-
-            profile = os.environ["DEVICE_PROFILE"]
-            out_dir = Path("bin/targets/zte/zx279133")
-            matches = sorted(out_dir.glob(f"*{profile}-squashfs-sysupgrade.bin"))
-            if not matches:
-                print(f"::error::No sysupgrade image matching *{profile}-squashfs-sysupgrade.bin in {out_dir}", file=sys.stderr)
-                sys.exit(1)
-            sysup = matches[0]
-
-            LIMITS = {
-                "zte_g7615": (12_058_624, "fit"),
-                "zte_g7615v2": (15_728_640, "fit"),
-                "zte_f7015tv3": (15_728_640, "fit"),
-                "zte_g7715v5": (15_728_640, "fit"),
-                "zte_f7005tv3": (16_252_928, "fit"),
-                "skyworth_sk-d840n": (33_030_144, "zxboot"),
-                "star_sg350h": (33_030_144, "zxboot"),
-            }
-            if profile in LIMITS:
-                cap_bytes, kind = LIMITS[profile]
-                with tarfile.open(sysup, "r:*") as tf:
-                    km = next((m for m in tf.getmembers() if m.name.endswith("/kernel")), None)
-                    if km is None:
-                        print(f"::error::Missing */kernel inside {sysup}", file=sys.stderr)
-                        sys.exit(1)
-                    if not (0 < km.size <= cap_bytes):
-                        print(f"::error::Kernel size {km.size} B exceeds {cap_bytes} B limit for {profile}", file=sys.stderr)
-                        sys.exit(1)
-                    kf = tf.extractfile(km)
-                    assert kf is not None
-                    hdr = kf.read(484)
-                if kind == "fit":
-                    if hdr[:4] != b"\xd0\x0d\xfe\xed":
-                        print(f"::error::Expected FDT magic 0xd00dfeed for {profile} kernel, got {hdr[:4].hex()}", file=sys.stderr)
-                        sys.exit(1)
-                else:
-                    if len(hdr) < 484 or hdr[:4] != b"\x99\x99\x99\x99":
-                        print(f"::error::Expected zxboot 0x99999999 header for {profile}, got {hdr[:4].hex()}", file=sys.stderr)
-                        sys.exit(1)
-                    rootfs_size = struct.unpack_from("<I", hdr, 108)[0]
-                    if rootfs_size != 0:
-                        print(f"::error::Expected rootfs_size=0 at offset 108 for {profile}, got {rootfs_size}", file=sys.stderr)
-                        sys.exit(1)
-                    if hdr[480:484] != b"\xd0\x0d\xfe\xed":
-                        print(f"::error::Expected FDT magic 0xd00dfeed at offset 480 for {profile}, got {hdr[480:484].hex()}", file=sys.stderr)
-                        sys.exit(1)
-                print(f"OK: {profile} inner kernel verified ({km.size} B <= {cap_bytes} B, kind={kind})")
-            PY
-
-            if [[ "$TARGET_ID" == "zte-g7615v2" ]]; then
-              ldir="$(ls -d build_dir/target-aarch64_cortex-a53_musl/linux-zte_zx279133/linux-* | head -n 1)"
-              "$ldir/scripts/dtc/dtc" -I dtb -O dts "$ldir/arch/arm64/boot/dts/zte/zx279133-zte-g7615v2.dtb" 2>/dev/null > "$RUNNER_TEMP/g7615v2-final.dts"
-              sysup="$(ls bin/targets/zte/zx279133/*zte_g7615v2-squashfs-sysupgrade.bin | head -n 1)"
-              ./staging_dir/host/bin/fwtool -i "$RUNNER_TEMP/g7615v2-meta.json" "$sysup"
-              python3 tools/g7615v2/verify_artifact.py \
-                --dts "$RUNNER_TEMP/g7615v2-final.dts" \
-                --meta "$RUNNER_TEMP/g7615v2-meta.json" \
-                --sysupgrade "$sysup"
-            fi
-          fi
           echo "OUT_DIR=$PWD/bin/targets/zte/zx279133" >> "$GITHUB_ENV"
+
+      - name: Verify in-tree ZTE inner kernel & DTB invariants
+        if: env.DRY_RUN != 'true' && matrix.target.build_mode == 'in-tree-zte'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import struct
+          import sys
+          import tarfile
+
+          profile = os.environ["DEVICE_PROFILE"]
+          out_dir = Path("bin/targets/zte/zx279133")
+          matches = sorted(out_dir.glob(f"*{profile}-squashfs-sysupgrade.bin"))
+          if not matches:
+              print(f"::error::No sysupgrade image matching *{profile}-squashfs-sysupgrade.bin in {out_dir}", file=sys.stderr)
+              sys.exit(1)
+          sysup = matches[0]
+
+          LIMITS = {
+              "zte_g7615": (12_058_624, "fit"),
+              "zte_g7615v2": (15_728_640, "fit"),
+              "zte_f7015tv3": (15_728_640, "fit"),
+              "zte_g7715v5": (15_728_640, "fit"),
+              "zte_f7005tv3": (16_252_928, "fit"),
+              "skyworth_sk-d840n": (33_030_144, "zxboot"),
+              "star_sg350h": (33_030_144, "zxboot"),
+          }
+          if profile in LIMITS:
+              cap_bytes, kind = LIMITS[profile]
+              with tarfile.open(sysup, "r:*") as tf:
+                  km = next((m for m in tf.getmembers() if m.name.endswith("/kernel")), None)
+                  if km is None:
+                      print(f"::error::Missing */kernel inside {sysup}", file=sys.stderr)
+                      sys.exit(1)
+                  if not (0 < km.size <= cap_bytes):
+                      print(f"::error::Kernel size {km.size} B exceeds {cap_bytes} B limit for {profile}", file=sys.stderr)
+                      sys.exit(1)
+                  kf = tf.extractfile(km)
+                  assert kf is not None
+                  hdr = kf.read(484)
+              if kind == "fit":
+                  if hdr[:4] != b"\xd0\x0d\xfe\xed":
+                      print(f"::error::Expected FDT magic 0xd00dfeed for {profile} kernel, got {hdr[:4].hex()}", file=sys.stderr)
+                      sys.exit(1)
+              else:
+                  if len(hdr) < 484 or hdr[:4] != b"\x99\x99\x99\x99":
+                      print(f"::error::Expected zxboot 0x99999999 header for {profile}, got {hdr[:4].hex()}", file=sys.stderr)
+                      sys.exit(1)
+                  rootfs_size = struct.unpack_from("<I", hdr, 108)[0]
+                  if rootfs_size != 0:
+                      print(f"::error::Expected rootfs_size=0 at offset 108 for {profile}, got {rootfs_size}", file=sys.stderr)
+                      sys.exit(1)
+                  if hdr[480:484] != b"\xd0\x0d\xfe\xed":
+                      print(f"::error::Expected FDT magic 0xd00dfeed at offset 480 for {profile}, got {hdr[480:484].hex()}", file=sys.stderr)
+                      sys.exit(1)
+              print(f"OK: {profile} inner kernel verified ({km.size} B <= {cap_bytes} B, kind={kind})")
+          PY
+
+          if [[ "$TARGET_ID" == "zte-g7615v2" ]]; then
+            ldir="$(ls -d build_dir/target-aarch64_cortex-a53_musl/linux-zte_zx279133/linux-* | head -n 1)"
+            "$ldir/scripts/dtc/dtc" -I dtb -O dts "$ldir/arch/arm64/boot/dts/zte/zx279133-zte-g7615v2.dtb" 2>/dev/null > "$RUNNER_TEMP/g7615v2-final.dts"
+            sysup="$(ls bin/targets/zte/zx279133/*zte_g7615v2-squashfs-sysupgrade.bin | head -n 1)"
+            ./staging_dir/host/bin/fwtool -i "$RUNNER_TEMP/g7615v2-meta.json" "$sysup"
+            python3 tools/g7615v2/verify_artifact.py \
+              --dts "$RUNNER_TEMP/g7615v2-final.dts" \
+              --meta "$RUNNER_TEMP/g7615v2-meta.json" \
+              --sysupgrade "$sysup"
+          fi
 
       - name: Stage organized artifacts, enforce size caps & generate SHA256SUMS.txt
         if: env.DRY_RUN != 'true'
