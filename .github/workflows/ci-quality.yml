@@ -193,8 +193,9 @@ jobs:
             package/zte/zte-core/files/etc/hotplug.d/*/* \
             package/zte/ferro-ipsec-gw/files/*; do
             if [ -f "$s" ]; then
-              head -n 1 "$s" | grep -q '^#!' || continue
-              if head -n 1 "$s" | grep -q 'bash'; then
+              shebang="$(head -n 1 "$s")"
+              echo "$shebang" | grep -qE '^#!.*(/| )(sh|ash|dash|bash)([[:space:]]|$)' || continue
+              if echo "$shebang" | grep -q 'bash'; then
                 bash -n "$s"
               else
                 sh -n "$s"
