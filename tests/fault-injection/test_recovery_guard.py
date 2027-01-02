@@ -82,10 +82,11 @@ class RecoveryGuard(unittest.TestCase):
         )
         stub.chmod(0o755)
         src = (BASE / "lib/preinit/80_mount_root").read_text()
-        src = src.replace("/usr/sbin/ferro-upgrade", str(stub))
-        src = src.replace("--target /", f'--target "{self.d}"')
+        # Substitute host temp paths AFTER re.sub so `/tmp/...` is never double-prefixed.
         src = re.sub(r"/(?:etc|dev|proc|tmp|overlay)(?=/|\s)|/sysupgrade\.tgz",
                      lambda m: str(self.d) + m[0], src)
+        src = src.replace("/usr/sbin/ferro-upgrade", str(stub))
+        src = src.replace("--target /", f'--target "{self.d}"')
         harness = """
 mount_root() { :; }
 sync() { :; }

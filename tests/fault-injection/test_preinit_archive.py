@@ -50,13 +50,14 @@ class ArchiveRestore(unittest.TestCase):
         wrapper.chmod(0o755)
 
         src = PREINIT.read_text()
-        src = src.replace('/usr/sbin/ferro-upgrade', str(wrapper))
-        src = src.replace('--target /', f'--target "{self.root}"')
         src = re.sub(r'/(?:etc|dev|proc|tmp|overlay)(?=/|\s)|/sysupgrade\.tgz',
                      lambda m: str(self.root) + m[0], src)
         # /dev/kmsg is an append-only character device, not a regular file.
         src = src.replace('>' + str(self.root / 'dev/kmsg'),
                           '>>' + str(self.root / 'dev/kmsg'))
+        # Substitute host temp paths AFTER re.sub so `/tmp/...` is never double-prefixed.
+        src = src.replace('/usr/sbin/ferro-upgrade', str(wrapper))
+        src = src.replace('--target /', f'--target "{self.root}"')
         self.source = src
         self.future = int(time.time()) + 86400
 
